@@ -525,7 +525,7 @@
       },
       "pendingInvitationsVisitOnly": "このブラウザ訪問で送った招待がここに表示されます。サーバー一覧が使えるまで、再読み込みでリストは消えます。",
       "existingUserLead": "この人はすでに ONE アカウントを持っています。",
-      "existingUserText": " ONE Tasks を使ったことがない人だけに招待を送ってください。代わりにチームへ追加すると、外部メンバーとして参加します。",
+      "existingUserText": " 招待が必要なのは、まだ ONE アカウントを持っていない人だけです。この人をチームに追加してください。外部メンバーとして参加します。",
       "existingUserExternalNote": "外部メンバーは組織のシートを使わずにチームへアクセスできます。",
       "inviteDifferentEmail": "別のメールを使う",
       "pendingInvitationsListed": "この組織の保留中の招待です。再読み込みでサーバーから一覧を更新します。",

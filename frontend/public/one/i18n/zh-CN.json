@@ -49,7 +49,7 @@
     "deletion": {
       "title": "删除您的 ONE 账户",
       "text1": "您账户的删除是永久性的且无法撤消。 我们将删除您的所有项目、任务以及与之相关的所有内容。",
-      "confirm": "删除我的帐户",
+      "confirm": "删除我的账户",
       "requestSuccess": "请求成功。您将收到一封包含更多说明的电子邮件。"
     },
     "export": {
@@ -525,7 +525,7 @@
       },
       "pendingInvitationsVisitOnly": "本次浏览器访问中发送的邀请会显示在这里。在服务器列表可用之前，刷新会清空列表。",
       "existingUserLead": "此用户已有 ONE 账户。",
-      "existingUserText": " 仅向从未使用过 ONE Tasks 的人发送邀请。请改为将其添加到团队——他们将作为外部成员加入。",
+      "existingUserText": " 只有还没有 ONE 账户的人才需要邀请。请把此用户添加到团队。此用户会作为外部成员加入。",
       "existingUserExternalNote": "外部成员可获得团队访问权限，但不占用组织席位。",
       "inviteDifferentEmail": "使用其他邮箱",
       "pendingInvitationsListed": "本组织的待处理邀请。刷新会从服务器更新列表。",
