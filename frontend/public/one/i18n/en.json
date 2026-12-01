@@ -47,7 +47,7 @@
       }
     },
     "deletion": {
-      "title": "Delete your ONE Tasks Account",
+      "title": "Delete your ONE account",
       "text1": "The deletion of your account is permanent and cannot be undone. We will delete all your projects, tasks and everything associated with it.",
       "confirm": "Delete my account",
       "requestSuccess": "The request was successful. You'll receive an email with further instructions."
@@ -524,7 +524,7 @@
         "publicDesc": "Work visible across the organization."
       },
       "pendingInvitationsVisitOnly": "Invitations sent in this browser visit appear here. Reload clears the list until a server list is available.",
-      "existingUserLead": "This person already has a ONE Tasks account.",
+      "existingUserLead": "This person already has a ONE account.",
       "existingUserText": " Send an invitation only for someone who has never used ONE Tasks. Add them to this team instead — they join as an external member.",
       "existingUserExternalNote": "External members get team access without taking an organization seat.",
       "inviteDifferentEmail": "Use a different email",

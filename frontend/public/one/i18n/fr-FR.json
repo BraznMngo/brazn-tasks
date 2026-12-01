@@ -47,7 +47,7 @@
       }
     },
     "deletion": {
-      "title": "Supprimer votre compte ONE Tasks",
+      "title": "Supprimer votre compte ONE",
       "text1": "La suppression de votre compte est définitive et ne peut pas être annulée. Nous supprimerons tous vos projets, tâches et tout ce qui y est associé.",
       "confirm": "Supprimer mon compte",
       "requestSuccess": "La requête a abouti. Vous recevrez un courriel avec des instructions à suivre."
@@ -524,7 +524,7 @@
         "publicDesc": "Le travail visible dans toute l’organisation."
       },
       "pendingInvitationsVisitOnly": "Les invitations envoyées lors de cette visite apparaissent ici. Recharger vide la liste tant qu’une liste serveur n’est pas disponible.",
-      "existingUserLead": "Cette personne a déjà un compte ONE Tasks.",
+      "existingUserLead": "Cette personne a déjà un compte ONE.",
       "existingUserText": " N’envoyez une invitation que pour quelqu’un qui n’a jamais utilisé ONE Tasks. Ajoutez-la plutôt à l’équipe — elle devient membre externe.",
       "existingUserExternalNote": "Les membres externes ont accès à l’équipe sans prendre de siège d’organisation.",
       "inviteDifferentEmail": "Utiliser une autre adresse",

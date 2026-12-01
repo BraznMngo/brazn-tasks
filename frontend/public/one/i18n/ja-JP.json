@@ -47,7 +47,7 @@
       }
     },
     "deletion": {
-      "title": "ONE Tasksアカウントの削除",
+      "title": "ONE アカウントの削除",
       "text1": "アカウント削除は恒久的なものであり、元に戻すことはできません。あなたのプロジェクト、タスク、それらに関連するすべてを削除します。",
       "confirm": "アカウントの削除",
       "requestSuccess": "リクエストは成功しました。詳しい案内はメールでお知らせします。"
@@ -524,7 +524,7 @@
         "publicDesc": "組織全体に公開される作業です。"
       },
       "pendingInvitationsVisitOnly": "このブラウザ訪問で送った招待がここに表示されます。サーバー一覧が使えるまで、再読み込みでリストは消えます。",
-      "existingUserLead": "この人はすでに ONE Tasks アカウントを持っています。",
+      "existingUserLead": "この人はすでに ONE アカウントを持っています。",
       "existingUserText": " ONE Tasks を使ったことがない人だけに招待を送ってください。代わりにチームへ追加すると、外部メンバーとして参加します。",
       "existingUserExternalNote": "外部メンバーは組織のシートを使わずにチームへアクセスできます。",
       "inviteDifferentEmail": "別のメールを使う",
