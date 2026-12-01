@@ -94,3 +94,17 @@ The Lead developer posts these as a comment on the ticket in Linear, in this sha
 > **DEV build:** version and commit of the task server.
 > **Release-morning CI run:** link.
 > **M3-1:** green or red, what you saw when red.
+
+## Story 3. One name for the sign-in on the task server's pages
+
+The ticket's assertion 3.3: "Every text about signing in calls it my 'ONE account', ... on the pages of
+the task server. 'ONE Tasks' stays only where it means the task list or the task server." And 3.4:
+"'Cloud ONE' appears in no text I read." The texts are the six catalogues under
+`frontend/public/one/i18n/`.
+
+| Test | What it proves | Suite | Runs in CI |
+| --- | --- | --- | --- |
+| `frontend/src/brazn/one/qa2121-one-names.test.ts`, all three tests | No text in any of the six languages says "Cloud ONE". No text about the account or the sign-in names "ONE Tasks". The texts that name the account name the ONE account in every language. | Frontend unit tests (`pnpm test:unit` in `frontend/`) | Yes: the `test-frontend-unit` job of the `Test` workflow, which `ci` calls |
+
+The check is red against the catalogues at `bfde30613`, before the rename ("Delete your ONE Tasks
+Account"), and green against `25ac740ad`.
