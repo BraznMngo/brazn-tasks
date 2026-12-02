@@ -47,9 +47,9 @@
       }
     },
     "deletion": {
-      "title": "Lösche deinen ONE Tasks-Account",
-      "text1": "Das Löschen deines Accounts ist dauerhaft und unwiderruflich. Alle Projekte, Aufgaben und zugehörige Daten werden gelöscht.",
-      "confirm": "Meinen Account löschen",
+      "title": "Lösche dein ONE-Konto",
+      "text1": "Das Löschen deines ONE-Kontos ist endgültig. Du kannst es nicht rückgängig machen. Wir löschen alle deine Projekte, Aufgaben und alles, was dazugehört.",
+      "confirm": "Mein Konto löschen",
       "requestSuccess": "Die Anfrage war erfolgreich. Du erhältst eine E-Mail mit weiteren Anweisungen."
     },
     "export": {
@@ -524,8 +524,8 @@
         "publicDesc": "Arbeit, die in der ganzen Organisation sichtbar ist."
       },
       "pendingInvitationsVisitOnly": "Einladungen aus diesem Browserbesuch erscheinen hier. Ein Neuladen leert die Liste, bis eine Serverliste verfügbar ist.",
-      "existingUserLead": "Diese Person hat bereits ein ONE-Tasks-Konto.",
-      "existingUserText": " Senden Sie eine Einladung nur an jemanden, der ONE Tasks noch nie genutzt hat. Fügen Sie die Person stattdessen dem Team hinzu — sie wird externes Mitglied.",
+      "existingUserLead": "Diese Person hat bereits ein ONE-Konto.",
+      "existingUserText": " Einladungen sind für Personen, die noch kein ONE-Konto haben. Füge diese Person dem Team hinzu. Sie wird externes Mitglied.",
       "existingUserExternalNote": "Externe Mitglieder erhalten Teamzugang, ohne einen Organisationsplatz zu belegen.",
       "inviteDifferentEmail": "Andere E-Mail verwenden",
       "pendingInvitationsListed": "Ausstehende Einladungen für diese Organisation. Neu laden aktualisiert die Liste vom Server.",

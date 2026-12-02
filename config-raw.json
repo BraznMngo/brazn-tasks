@@ -167,6 +167,16 @@
                     "key": "oauthhttpsredirecturis",
                     "default_value": "",
                     "comment": "Exact https:// callback addresses the OAuth authorize endpoint accepts as redirect_uri, in addition to native-app schemes and loopback http. Each entry must match the redirect_uri character for character: no prefix, host or pattern matching. Empty (the default) refuses every https address. Example: ['https://dev.brazn.one/runtime/v1/web/']. As an environment variable, separate several addresses with spaces."
+                },
+                {
+                    "key": "oauthhandoverclients",
+                    "default_value": "",
+                    "comment": "OAuth client ids the hand-over grant (grant_type urn:brazn:params:oauth:grant-type:hand-over) may create a sign-in for. The grant turns a person's valid access token into a new, separate long session for one of these clients. Empty (the default) turns the grant off. It also stays off while service.oauthhandoversecret is empty. Example: ['one-web']. As an environment variable, separate several ids with spaces."
+                },
+                {
+                    "key": "oauthhandoversecret",
+                    "default_value": "",
+                    "comment": "The secret a hand-over grant request must carry as hand_over_secret. Only the service that hands sign-ins over (the ONE Runtime API) holds it, so nobody else can turn a short access token into a long sign-in. Empty (the default) turns the grant off. Set it from a secret store, never in a committed file."
                 }
             ]
         },

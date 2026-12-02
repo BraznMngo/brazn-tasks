@@ -75,6 +75,8 @@ const (
 	ServiceIPExtractionMethod             Key = `service.ipextractionmethod`
 	ServiceTrustedProxies                 Key = `service.trustedproxies`
 	ServiceOAuthHTTPSRedirectURIs         Key = `service.oauthhttpsredirecturis` // BRA-1886
+	ServiceOAuthHandOverClients           Key = `service.oauthhandoverclients`   // BRA-2121
+	ServiceOAuthHandOverSecret            Key = `service.oauthhandoversecret`    // #nosec G101 -- config key name, not a credential (BRA-2121)
 
 	SentryEnabled         Key = `sentry.enabled`
 	SentryDsn             Key = `sentry.dsn`
@@ -399,6 +401,8 @@ func InitDefaultConfig() {
 	ServiceIPExtractionMethod.setDefault("direct")
 	ServiceTrustedProxies.setDefault("")
 	ServiceOAuthHTTPSRedirectURIs.setDefault([]string{})
+	ServiceOAuthHandOverClients.setDefault([]string{})
+	ServiceOAuthHandOverSecret.setDefault("")
 
 	// Sentry
 	SentryDsn.setDefault("https://440eedc957d545a795c17bbaf477497c@o1047380.ingest.sentry.io/4504254983634944")
