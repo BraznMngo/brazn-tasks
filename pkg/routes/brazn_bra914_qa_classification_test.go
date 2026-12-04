@@ -75,7 +75,7 @@ func TestBRA914BotTokenAndShareRoutesCarryTheException(t *testing.T) {
 			require.Truef(t, ok, "%s must be classified", key)
 			assert.Truef(t, entry.isGuarded(),
 				"%s must be protected-topology or access-expanding to carry a policy rule; class is %q", key, entry.Class)
-			assert.NotEqualf(t, "", entry.Managed, "%s must carry a managed rule", key)
+			assert.NotEmptyf(t, entry.Managed, "%s must carry a managed rule", key)
 			assert.NotEqualf(t, "disabled", entry.Managed,
 				"%s must carry the bot exception, not \"disabled\" (404 on every edition)", key)
 			assert.Truef(t, known[entry.Managed], "%s names rule %q, which this build does not know", key, entry.Managed)
