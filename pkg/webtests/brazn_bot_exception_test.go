@@ -262,13 +262,14 @@ func TestBotExceptionRefusedOnPersonal(t *testing.T) {
 	assert.Equal(t, before, counts(), "a refused call stored something")
 }
 
-// TestBotTokenCannotCreateABotOrAToken gives a bot's token every scope it
-// would need for both create routes, written straight to the row because the
-// API refuses to grant them, and shows the token is still turned away. The 401
-// is upstream's: CollectRoutesForAPITokenUsage leaves the `tokens` and `user_*`
-// groups out of the token permission table. Mutation claim: deleting that
-// exclusion lets the token authenticate, and the managed gate (no edition on an
-// API token) answers 403 instead, failing the status assertions.
+// TestBotTokenCannotCreateABotOrAToken gives a bot's token every scope the
+// route table holds, written straight to the row because the API grants no
+// such token, and shows it is still turned away from both create routes. The
+// 401 is upstream's: CollectRoutesForAPITokenUsage leaves the `tokens` and
+// `user_*` groups out of that table, so no scope can name them. Mutation claim
+// (run on 2026-12-05): deleting that exclusion puts both routes in the table,
+// the token authenticates, and the managed gate (no edition on an API token)
+// answers 403 instead, failing the status assertions.
 func TestBotTokenCannotCreateABotOrAToken(t *testing.T) {
 	env, _ := newBotExceptionEnv(t, entitlement.EditionTeams)
 	bot := createdID(t, env.request(http.MethodPost, "/api/v2/user/bots",
@@ -280,11 +281,14 @@ func TestBotTokenCannotCreateABotOrAToken(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &minted))
 
+	everything := models.APIPermissions{}
+	for group, routes := range models.GetAPITokenRoutes() {
+		for permission := range routes {
+			everything[group] = append(everything[group], permission)
+		}
+	}
 	s := db.NewSession()
-	_, err := s.ID(tokenID).Cols("permissions").Update(&models.APIToken{APIPermissions: models.APIPermissions{
-		"tokens":    {"create"},
-		"user_bots": {"create"},
-	}})
+	_, err := s.ID(tokenID).Cols("permissions").Update(&models.APIToken{APIPermissions: everything})
 	require.NoError(t, err)
 	require.NoError(t, s.Commit())
 	s.Close()
