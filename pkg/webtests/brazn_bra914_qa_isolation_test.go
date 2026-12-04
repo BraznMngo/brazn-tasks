@@ -149,6 +149,7 @@ var bra914WideScopes = models.APIPermissions{
 	"tasks":                {"read_one", "read_all", "update"},
 	"tasks_comments":       {"read_all", "create"},
 	"projects_views_tasks": {"read_all"},
+	"notifications":        {"read_all"},
 }
 
 // bra914Agent is one bot at work: its owner, its token, its sub-project under
