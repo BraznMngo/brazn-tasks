@@ -26,6 +26,7 @@ import (
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/brazn/entitlement"
+	"code.vikunja.io/api/pkg/user"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -94,11 +95,38 @@ func newBotExceptionEnv(t *testing.T, edition string) (*managedEnv, int64) {
 	return env, teamRoot
 }
 
-// TestBotExceptionHandsWorkToABot is acceptance 6 on both editions, with ONE's
-// take-out at the end. Mutation claims: removing either bot registration in
-// managed_rules_bots.go, or the bot branch of decideTeamsProjectShare, refuses
-// a step here; removing the Collaboration access-revoke registration refuses
-// the Collaboration take-out.
+// teamRootFromList finds the Team root the way an API client must: the item of
+// GET /api/v2/projects whose role is team-root and which has no parent.
+// Descendants carry the role too, which is why the parent is part of the test.
+func teamRootFromList(t *testing.T, env *managedEnv) int64 {
+	t.Helper()
+
+	rec := env.request(http.MethodGet, "/api/v2/projects?per_page=500", "", &testuser1)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var list struct {
+		Items []struct {
+			ID              int64  `json:"id"`
+			ParentProjectID int64  `json:"parent_project_id"`
+			Role            string `json:"role"`
+		} `json:"items"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
+	var roots []int64
+	for _, p := range list.Items {
+		if p.Role == string(models.ProtectedKindTeamRoot) && p.ParentProjectID == 0 {
+			roots = append(roots, p.ID)
+		}
+	}
+	require.Len(t, roots, 1, rec.Body.String())
+	return roots[0]
+}
+
+// TestBotExceptionHandsWorkToABot is acceptance 6 on both editions, laid out
+// as Sebastian decided on 5 December (Team root > Agents > the agent's
+// sub-project), with ONE's take-out at the end. Mutation claims: removing
+// either bot registration in managed_rules_bots.go, or the bot branch of
+// decideTeamsProjectShare, refuses a step here; removing the Collaboration
+// access-revoke registration refuses the Collaboration take-out.
 func TestBotExceptionHandsWorkToABot(t *testing.T) {
 	for _, edition := range []string{entitlement.EditionTeams, entitlement.EditionCollaboration} {
 		t.Run(edition, func(t *testing.T) {
@@ -106,11 +134,14 @@ func TestBotExceptionHandsWorkToABot(t *testing.T) {
 			as := func(method, path, body string) *httptest.ResponseRecorder {
 				return env.request(method, path, body, &testuser1)
 			}
+			require.Equal(t, teamRoot, teamRootFromList(t, env))
 
 			bot := createdID(t, as(http.MethodPost, "/api/v2/user/bots",
 				fmt.Sprintf(`{"username":%q,"name":"Agent 7"}`, botTestUsername)))
+			agents := createdID(t, as(http.MethodPost, "/api/v2/projects",
+				fmt.Sprintf(`{"title":"Agents","parent_project_id":%d}`, teamRoot)))
 			sub := createdID(t, as(http.MethodPost, "/api/v2/projects",
-				fmt.Sprintf(`{"title":"Agent 7 (agent7)","parent_project_id":%d}`, teamRoot)))
+				fmt.Sprintf(`{"title":"Agent 7 (agent7)","parent_project_id":%d}`, agents)))
 
 			rec := as(http.MethodPost, "/api/v2/tokens", botTokenBody(bot))
 			tokenID := createdID(t, rec)
@@ -229,13 +260,21 @@ func TestBotExceptionLeavesTopLevelProjectsRefused(t *testing.T) {
 }
 
 // TestBotExceptionRefusedOnPersonal is acceptance 7. Personal has no bot
-// registration, so decideByEdition refuses for want of a policy. Mutation
-// claim: registering bot-create or bot-token for Personal lets the first two
-// through and moves the row counts.
+// registration, so decideByEdition refuses for want of a policy. The token is
+// asked for a bot the Personal user really owns (made through the model, since
+// the API will not), so decideBotToken would admit it if the rule were
+// registered. Mutation claim: registering bot-create or bot-token for Personal
+// lets the first or second call through and moves the row counts.
 func TestBotExceptionRefusedOnPersonal(t *testing.T) {
 	env := newManagedEnv(t)
 	env.grant(testuser1.ID, entitlement.EditionPersonal, false)
 	env.protect(models.ProtectedKindInbox, fixtureInboxProjectID, 0)
+
+	s := db.NewSession()
+	ownBot, err := user.CreateBotUser(s, &user.User{Username: "bot-personal-own", Name: "P"}, &testuser1)
+	require.NoError(t, err)
+	require.NoError(t, s.Commit())
+	s.Close()
 
 	counts := func() []int {
 		return []int{
@@ -249,11 +288,12 @@ func TestBotExceptionRefusedOnPersonal(t *testing.T) {
 
 	for _, c := range []managedCase{
 		{"create a bot", http.MethodPost, "/api/v2/user/bots", `{"username":"bot-personal","name":"P"}`, http.StatusForbidden},
-		{"create a token", http.MethodPost, "/api/v2/tokens", botTokenBody(testuser1.ID), http.StatusForbidden},
+		{"create a token for the user's own bot", http.MethodPost, "/api/v2/tokens", botTokenBody(ownBot.ID), http.StatusForbidden},
 		{"create a sub-project", http.MethodPost, "/api/v2/projects",
 			fmt.Sprintf(`{"title":"Agent","parent_project_id":%d}`, fixtureInboxProjectID), http.StatusForbidden},
-		{"share the Inbox", http.MethodPost, fmt.Sprintf("/api/v2/projects/%d/users", fixtureInboxProjectID),
-			`{"username":"bot-owner-a-assistant","permission":1}`, http.StatusForbidden},
+		{"share the Inbox with the user's own bot", http.MethodPost,
+			fmt.Sprintf("/api/v2/projects/%d/users", fixtureInboxProjectID),
+			`{"username":"bot-personal-own","permission":1}`, http.StatusForbidden},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			assertManagedRefusal(t, env.request(c.method, c.path, c.body, &testuser1))
@@ -304,4 +344,129 @@ func TestBotTokenCannotCreateABotOrAToken(t *testing.T) {
 
 	assert.Equal(t, users, countRows(t, "users"), "a bot created a bot")
 	assert.Equal(t, tokens, countRows(t, "api_tokens"), "a bot created a token")
+}
+
+// mintBotToken creates a bot token for `bot` as user1 and returns it.
+func mintBotToken(t *testing.T, env *managedEnv, bot int64) string {
+	t.Helper()
+
+	rec := env.request(http.MethodPost, "/api/v2/tokens", botTokenBody(bot), &testuser1)
+	createdID(t, rec)
+	var minted struct {
+		Token string `json:"token"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &minted))
+	require.NotEmpty(t, minted.Token)
+	return minted.Token
+}
+
+// TestBotsStayApartDespiteInheritedPermissions is Sebastian's isolation
+// requirement of 5 December. Vikunja grants a share on a project to every
+// descendant of it, so two agents under one "Agents" parent are one share or
+// one move away from reaching each other. Mutation claims: dropping the
+// no-children check in requireOwnBotOnSubProject lets "the Agents parent"
+// through; dropping the other-bot check lets "another bot's sub-project"
+// through; dropping the bot check in requireManagedParent lets the create,
+// duplicate and move cases through; and excluding nothing in that other-bot
+// count refuses the control that re-grants the bot its own project.
+func TestBotsStayApartDespiteInheritedPermissions(t *testing.T) {
+	for _, edition := range []string{entitlement.EditionTeams, entitlement.EditionCollaboration} {
+		t.Run(edition, func(t *testing.T) {
+			env, teamRoot := newBotExceptionEnv(t, edition)
+			as := func(method, path, body string) *httptest.ResponseRecorder {
+				return env.request(method, path, body, &testuser1)
+			}
+			share := func(project int64, username string) *httptest.ResponseRecorder {
+				return as(http.MethodPost, fmt.Sprintf("/api/v2/projects/%d/users", project),
+					fmt.Sprintf(`{"username":%q,"permission":1}`, username))
+			}
+
+			botA := createdID(t, as(http.MethodPost, "/api/v2/user/bots", `{"username":"bot-a","name":"A"}`))
+			createdID(t, as(http.MethodPost, "/api/v2/user/bots", `{"username":"bot-b","name":"B"}`))
+			agents := env.newProject(&testuser1, "Agents", teamRoot)
+			subA := env.newProject(&testuser1, "A (a)", agents)
+			subB := env.newProject(&testuser1, "B (b)", agents)
+			createdID(t, share(subA, "bot-a"))
+			createdID(t, share(subB, "bot-b"))
+			taskB := createdID(t, as(http.MethodPost, fmt.Sprintf("/api/v2/projects/%d/tasks", subB),
+				`{"title":"B's work"}`))
+			stray := env.newProject(&testuser1, "Loose", teamRoot)
+
+			shares, projects := countRows(t, "users_projects"), countRows(t, "projects")
+			for _, c := range []struct {
+				name string
+				rec  func() *httptest.ResponseRecorder
+			}{
+				{"the Agents parent", func() *httptest.ResponseRecorder { return share(agents, "bot-a") }},
+				{"another bot's sub-project", func() *httptest.ResponseRecorder { return share(subB, "bot-a") }},
+				{"a project created beneath a bot's", func() *httptest.ResponseRecorder {
+					return as(http.MethodPost, "/api/v2/projects",
+						fmt.Sprintf(`{"title":"nested","parent_project_id":%d}`, subA))
+				}},
+				{"a project duplicated beneath a bot's", func() *httptest.ResponseRecorder {
+					return as(http.MethodPost, fmt.Sprintf("/api/v2/projects/%d/duplicate", stray),
+						fmt.Sprintf(`{"parent_project_id":%d}`, subA))
+				}},
+				{"another bot's project moved beneath a bot's", func() *httptest.ResponseRecorder {
+					return as(http.MethodPut, fmt.Sprintf("/api/v2/projects/%d", subB),
+						fmt.Sprintf(`{"title":"B (b)","parent_project_id":%d}`, subA))
+				}},
+			} {
+				t.Run(c.name, func(t *testing.T) {
+					assertManagedRefusal(t, c.rec())
+				})
+			}
+			assert.Equal(t, shares, countRows(t, "users_projects"), "a refused share was stored")
+			assert.Equal(t, projects, countRows(t, "projects"), "a refused project was stored")
+
+			t.Run("controls: the bot's own share is re-granted, and Agents still takes sub-projects", func(t *testing.T) {
+				rec := as(http.MethodPut, fmt.Sprintf("/api/v2/projects/%d/users/bot-a", subA), `{"permission":2}`)
+				assert.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
+				rec = as(http.MethodPost, "/api/v2/projects",
+					fmt.Sprintf(`{"title":"C (c)","parent_project_id":%d}`, agents))
+				assert.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
+			})
+
+			t.Run("bot A's token reaches nothing of B's", func(t *testing.T) {
+				token := mintBotToken(t, env, botA)
+				rec := humaRequest(t, env.e, http.MethodGet, fmt.Sprintf("/api/v2/tasks/%d", taskB), "", token, "")
+				assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+			})
+		})
+	}
+}
+
+// TestCollaborationOwnersRemoveOrdinaryShares is Sebastian's decision 2 of
+// 5 December: on Collaboration an owner withdraws a person, a team and a link
+// exactly as on Teams, and a protected root still keeps its team. Mutation
+// claim: removing the Collaboration access-revoke registration in
+// managed_rules_core.go refuses all three removals.
+func TestCollaborationOwnersRemoveOrdinaryShares(t *testing.T) {
+	env, teamRoot := newBotExceptionEnv(t, entitlement.EditionCollaboration)
+	sub := env.newProject(&testuser1, "Shared work", teamRoot)
+
+	s := db.NewSession()
+	_, err := s.Insert(&models.ProjectUser{ProjectID: sub, UserID: testuser6.ID, Permission: models.PermissionRead})
+	require.NoError(t, err)
+	_, err = s.Insert(&models.TeamProject{ProjectID: sub, TeamID: teamsFixtureTeamID, Permission: models.PermissionRead})
+	require.NoError(t, err)
+	_, err = s.Insert(&models.TeamProject{ProjectID: teamRoot, TeamID: teamsFixtureTeamID, Permission: models.PermissionAdmin})
+	require.NoError(t, err)
+	link := &models.LinkSharing{ProjectID: sub, Hash: "bra914collaborationlinkshare", SharedByID: testuser1.ID}
+	_, err = s.Insert(link)
+	require.NoError(t, err)
+	require.NoError(t, s.Commit())
+	s.Close()
+
+	for _, path := range []string{
+		fmt.Sprintf("/api/v2/projects/%d/users/%s", sub, testuser6.Username),
+		fmt.Sprintf("/api/v2/projects/%d/teams/%d", sub, teamsFixtureTeamID),
+		fmt.Sprintf("/api/v2/projects/%d/shares/%d", sub, link.ID),
+	} {
+		rec := env.request(http.MethodDelete, path, "", &testuser1)
+		assert.Lessf(t, rec.Code, http.StatusBadRequest, "%s: %s", path, rec.Body.String())
+	}
+
+	assertManagedRefusal(t, env.request(http.MethodDelete,
+		fmt.Sprintf("/api/v2/projects/%d/teams/%d", teamRoot, teamsFixtureTeamID), "", &testuser1))
 }
