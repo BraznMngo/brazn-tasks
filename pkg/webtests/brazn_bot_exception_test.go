@@ -362,54 +362,123 @@ func mintBotToken(t *testing.T, env *managedEnv, bot int64) string {
 
 // TestBotsStayApartDespiteInheritedPermissions is Sebastian's isolation
 // requirement of 5 December. Vikunja grants a share on a project to every
-// descendant of it, so two agents under one "Agents" parent are one share or
-// one move away from reaching each other. Mutation claims: dropping the
-// no-children check in requireOwnBotOnSubProject lets "the Agents parent"
-// through; dropping the other-bot check lets "another bot's sub-project"
-// through; dropping the bot check in requireManagedParent lets the create,
-// duplicate and move cases through; and excluding nothing in that other-bot
-// count refuses the control that re-grants the bot its own project.
+// descendant of it, and a moved or copied task carries its comments, so two
+// agents under one "Agents" parent are one share, move or copy away from
+// reaching each other - also when the second agent belongs to a colleague in
+// the same team, who is an administrator of everything under the root.
+//
+// Mutation claims: dropping the no-children check in requireOwnBotOnSubProject
+// lets "the Agents parent" through; dropping the other-bot check lets the
+// sub-project shares through; dropping requireNoBot in requireManagedParent
+// lets the create, duplicate-beneath and move-beneath cases through; dropping
+// it in decideTeamsTaskMove lets the three task moves through; dropping it in
+// decideTeamsProjectDuplicate lets "a bot's project duplicated"; and excluding
+// nothing in the other-bot count refuses the control that re-grants the bot
+// its own project.
 func TestBotsStayApartDespiteInheritedPermissions(t *testing.T) {
 	for _, edition := range []string{entitlement.EditionTeams, entitlement.EditionCollaboration} {
 		t.Run(edition, func(t *testing.T) {
 			env, teamRoot := newBotExceptionEnv(t, edition)
-			as := func(method, path, body string) *httptest.ResponseRecorder {
-				return env.request(method, path, body, &testuser1)
+			if edition == entitlement.EditionCollaboration {
+				env.grantCollaboration(testuser6.ID, false, nil)
+			} else {
+				env.grant(testuser6.ID, edition, false)
 			}
-			share := func(project int64, username string) *httptest.ResponseRecorder {
-				return as(http.MethodPost, fmt.Sprintf("/api/v2/projects/%d/users", project),
+			s := db.NewSession()
+			_, err := s.Insert(&models.TeamMember{TeamID: teamsFixtureTeamID, UserID: testuser6.ID})
+			require.NoError(t, err)
+			_, err = s.Insert(&models.TeamProject{TeamID: teamsFixtureTeamID, ProjectID: teamRoot, Permission: models.PermissionAdmin})
+			require.NoError(t, err)
+			require.NoError(t, s.Commit())
+			s.Close()
+
+			as := func(u *user.User, method, path, body string) *httptest.ResponseRecorder {
+				return env.request(method, path, body, u)
+			}
+			share := func(u *user.User, project int64, username string) *httptest.ResponseRecorder {
+				return as(u, http.MethodPost, fmt.Sprintf("/api/v2/projects/%d/users", project),
 					fmt.Sprintf(`{"username":%q,"permission":1}`, username))
 			}
+			newTask := func(project int64) int64 {
+				return createdID(t, as(&testuser1, http.MethodPost,
+					fmt.Sprintf("/api/v2/projects/%d/tasks", project), `{"title":"work"}`))
+			}
+			tasksIn := func(project int64) int64 {
+				s := db.NewSession()
+				defer s.Close()
+				n, err := s.Where("project_id = ?", project).Count(&models.Task{})
+				require.NoError(t, err)
+				return n
+			}
 
-			botA := createdID(t, as(http.MethodPost, "/api/v2/user/bots", `{"username":"bot-a","name":"A"}`))
-			createdID(t, as(http.MethodPost, "/api/v2/user/bots", `{"username":"bot-b","name":"B"}`))
+			// user1 owns bots A and B; user6, a colleague in the same team, owns C.
+			botA := createdID(t, as(&testuser1, http.MethodPost, "/api/v2/user/bots", `{"username":"bot-a","name":"A"}`))
+			createdID(t, as(&testuser1, http.MethodPost, "/api/v2/user/bots", `{"username":"bot-b","name":"B"}`))
+			createdID(t, as(&testuser6, http.MethodPost, "/api/v2/user/bots", `{"username":"bot-c","name":"C"}`))
 			agents := env.newProject(&testuser1, "Agents", teamRoot)
 			subA := env.newProject(&testuser1, "A (a)", agents)
 			subB := env.newProject(&testuser1, "B (b)", agents)
-			createdID(t, share(subA, "bot-a"))
-			createdID(t, share(subB, "bot-b"))
-			taskB := createdID(t, as(http.MethodPost, fmt.Sprintf("/api/v2/projects/%d/tasks", subB),
-				`{"title":"B's work"}`))
+			subC := createdID(t, as(&testuser6, http.MethodPost, "/api/v2/projects",
+				fmt.Sprintf(`{"title":"C (c)","parent_project_id":%d}`, agents)))
+			createdID(t, share(&testuser1, subA, "bot-a"))
+			createdID(t, share(&testuser1, subB, "bot-b"))
+			createdID(t, share(&testuser6, subC, "bot-c"))
+			taskA, taskB := newTask(subA), newTask(subB)
 			stray := env.newProject(&testuser1, "Loose", teamRoot)
 
+			patchTask := func(u *user.User, task, project int64) *httptest.ResponseRecorder {
+				return humaRequest(t, env.e, http.MethodPatch, fmt.Sprintf("/api/v2/tasks/%d", task),
+					fmt.Sprintf(`{"project_id":%d}`, project), env.tokenFor(u), "application/merge-patch+json")
+			}
+
 			shares, projects := countRows(t, "users_projects"), countRows(t, "projects")
+			inA, inC := tasksIn(subA), tasksIn(subC)
 			for _, c := range []struct {
 				name string
 				rec  func() *httptest.ResponseRecorder
 			}{
-				{"the Agents parent", func() *httptest.ResponseRecorder { return share(agents, "bot-a") }},
-				{"another bot's sub-project", func() *httptest.ResponseRecorder { return share(subB, "bot-a") }},
+				{"the Agents parent", func() *httptest.ResponseRecorder { return share(&testuser1, agents, "bot-a") }},
+				{"the Agents parent, by the colleague", func() *httptest.ResponseRecorder {
+					return share(&testuser6, agents, "bot-c")
+				}},
+				{"another bot's sub-project", func() *httptest.ResponseRecorder { return share(&testuser1, subB, "bot-a") }},
+				{"a colleague's bot's sub-project", func() *httptest.ResponseRecorder { return share(&testuser1, subC, "bot-a") }},
+				{"my bot's sub-project, to the colleague's bot", func() *httptest.ResponseRecorder {
+					return share(&testuser6, subA, "bot-c")
+				}},
 				{"a project created beneath a bot's", func() *httptest.ResponseRecorder {
-					return as(http.MethodPost, "/api/v2/projects",
+					return as(&testuser1, http.MethodPost, "/api/v2/projects",
 						fmt.Sprintf(`{"title":"nested","parent_project_id":%d}`, subA))
 				}},
 				{"a project duplicated beneath a bot's", func() *httptest.ResponseRecorder {
-					return as(http.MethodPost, fmt.Sprintf("/api/v2/projects/%d/duplicate", stray),
+					return as(&testuser1, http.MethodPost, fmt.Sprintf("/api/v2/projects/%d/duplicate", stray),
 						fmt.Sprintf(`{"parent_project_id":%d}`, subA))
 				}},
+				{"a bot's project duplicated", func() *httptest.ResponseRecorder {
+					return as(&testuser1, http.MethodPost, fmt.Sprintf("/api/v2/projects/%d/duplicate", subB),
+						fmt.Sprintf(`{"parent_project_id":%d}`, teamRoot))
+				}},
 				{"another bot's project moved beneath a bot's", func() *httptest.ResponseRecorder {
-					return as(http.MethodPut, fmt.Sprintf("/api/v2/projects/%d", subB),
+					return as(&testuser1, http.MethodPut, fmt.Sprintf("/api/v2/projects/%d", subB),
 						fmt.Sprintf(`{"title":"B (b)","parent_project_id":%d}`, subA))
+				}},
+				{"the colleague's bot's project moved beneath mine (v1)", func() *httptest.ResponseRecorder {
+					return as(&testuser6, http.MethodPost, fmt.Sprintf("/api/v1/projects/%d", subC),
+						fmt.Sprintf(`{"title":"C (c)","parent_project_id":%d}`, subA))
+				}},
+				{"B's task moved into A's project (v2 PATCH)", func() *httptest.ResponseRecorder {
+					return patchTask(&testuser1, taskB, subA)
+				}},
+				{"B's task moved into A's project (v1 update)", func() *httptest.ResponseRecorder {
+					return as(&testuser1, http.MethodPost, fmt.Sprintf("/api/v1/tasks/%d", taskB),
+						fmt.Sprintf(`{"id":%d,"title":"work","project_id":%d}`, taskB, subA))
+				}},
+				{"B's task moved into A's project (v2 bulk)", func() *httptest.ResponseRecorder {
+					return as(&testuser1, http.MethodPut, "/api/v2/tasks/bulk",
+						fmt.Sprintf(`{"task_ids":[%d],"fields":["project_id"],"values":{"project_id":%d}}`, taskB, subA))
+				}},
+				{"A's task moved by the colleague into C's project", func() *httptest.ResponseRecorder {
+					return patchTask(&testuser6, taskA, subC)
 				}},
 			} {
 				t.Run(c.name, func(t *testing.T) {
@@ -418,12 +487,16 @@ func TestBotsStayApartDespiteInheritedPermissions(t *testing.T) {
 			}
 			assert.Equal(t, shares, countRows(t, "users_projects"), "a refused share was stored")
 			assert.Equal(t, projects, countRows(t, "projects"), "a refused project was stored")
+			assert.Equal(t, inA, tasksIn(subA), "a task was moved into bot A's project")
+			assert.Equal(t, inC, tasksIn(subC), "a task was moved into bot C's project")
 
-			t.Run("controls: the bot's own share is re-granted, and Agents still takes sub-projects", func(t *testing.T) {
-				rec := as(http.MethodPut, fmt.Sprintf("/api/v2/projects/%d/users/bot-a", subA), `{"permission":2}`)
+			t.Run("controls: own re-grant, a new agent under Agents, a task taken back out", func(t *testing.T) {
+				rec := as(&testuser1, http.MethodPut, fmt.Sprintf("/api/v2/projects/%d/users/bot-a", subA), `{"permission":2}`)
 				assert.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
-				rec = as(http.MethodPost, "/api/v2/projects",
-					fmt.Sprintf(`{"title":"C (c)","parent_project_id":%d}`, agents))
+				rec = as(&testuser1, http.MethodPost, "/api/v2/projects",
+					fmt.Sprintf(`{"title":"D (d)","parent_project_id":%d}`, agents))
+				assert.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
+				rec = patchTask(&testuser1, newTask(subA), stray)
 				assert.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
 			})
 

@@ -74,7 +74,10 @@ func decideBotToken(e *managedEval) error {
 // protected root, or on any project with children (an "Agents" parent), would
 // hand the bot other bots' sub-projects. requireManagedParent keeps the leaf a
 // leaf afterwards: nothing may be created, duplicated or moved beneath a
-// project a bot holds.
+// project a bot holds. Work crosses between bots no other way either: a task
+// enters a bot's project only by being created there (decideTeamsTaskMove),
+// and a bot's project is never duplicated (decideTeamsProjectDuplicate), so
+// a bot-free copy of it cannot be handed to another bot.
 func (e *managedEval) requireOwnBotOnSubProject(bot *user.User) error {
 	if err := e.requireOwnBot(bot); err != nil {
 		return err
@@ -100,6 +103,18 @@ func (e *managedEval) requireOwnBotOnSubProject(bot *user.User) error {
 	}
 	if others > 0 {
 		return e.refuse("the project is already given to another bot")
+	}
+	return nil
+}
+
+// requireNoBot refuses, for `reason`, when any bot holds the project.
+func (e *managedEval) requireNoBot(projectID int64, reason string) error {
+	bots, err := e.botSharesOn(projectID, 0)
+	if err != nil {
+		return e.refuse("the project's shares could not be read")
+	}
+	if bots > 0 {
+		return e.refuse(reason)
 	}
 	return nil
 }
