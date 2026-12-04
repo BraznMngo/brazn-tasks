@@ -20,6 +20,8 @@ import (
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/brazn/entitlement"
 	"code.vikunja.io/api/pkg/user"
+
+	"xorm.io/builder"
 )
 
 // The bot exception (BRA-914, reopened 2026-12-03). Bots and API tokens stay
@@ -66,23 +68,44 @@ func decideBotToken(e *managedEval) error {
 }
 
 // requireOwnBotOnSubProject admits a share to the acting user's own bot on a
-// sub-project. The caller has already established that the project sits under
-// a Team or Public root.
+// sub-project of a Team root - never beneath the Public root, where the
+// anonymous internet may hold a link.
 //
-// BOTS ARE KEPT APART BY KEEPING EVERY BOT SHARE ON A LEAF THAT NO OTHER BOT
-// HOLDS. A share reaches every descendant of its project, so a share on a
-// protected root, or on any project with children (an "Agents" parent), would
-// hand the bot other bots' sub-projects. requireManagedParent keeps the leaf a
-// leaf afterwards: nothing may be created, duplicated or moved beneath a
-// project a bot holds. Work crosses between bots no other way either: a task
-// enters a bot's project only by being created there (decideTeamsTaskMove),
-// and a bot's project is never duplicated (decideTeamsProjectDuplicate), so
-// a bot-free copy of it cannot be handed to another bot.
+// WHAT IS GUARANTEED: a bot can read only the project it is given and the work
+// in it, and that project holds no other bot's work. Three rules make that so.
+// A share reaches every descendant of its project, so a bot share must sit on
+// a leaf, and requireManagedParent keeps it one: nothing may be created,
+// duplicated or moved beneath a project a bot holds. Only one bot may hold a
+// project. And no share may hand a bot a project holding another bot's work
+// (holdsAnotherBotsWork), which is the one check that sees work wherever it
+// came from - a task moved out of another bot's project, or that bot's own
+// project after its share was removed. Moves into a bot's project are refused
+// (decideTeamsTaskMove), so work cannot arrive after the share either; a
+// project holding a bot's work is never duplicated
+// (decideTeamsProjectDuplicate); and a project with a bot share beneath it
+// moves only beneath a Team root (requireBotsBeneathTeamRoot).
+//
+// What it does not guarantee. Once a bot is deleted, which ONE's take-out
+// does, its comments, assignments, uploads and subscriptions go with it, and
+// its project may be handed to another bot, which then reads whatever the
+// first bot wrote into task titles and descriptions - accepted (product owner
+// note, 5 December). The same holds, while the bot still exists, for a task
+// the bot was never assigned: what it typed into that task carries no mark of
+// it, so the task can leave its project and go to another bot. A bot receives
+// no notifications at all: upstream's user.User.ShouldNotify refuses every
+// bot, and this guarantee rests on that line.
 func (e *managedEval) requireOwnBotOnSubProject(bot *user.User) error {
 	if err := e.requireOwnBot(bot); err != nil {
 		return err
 	}
 	projectID := e.projectID()
+	root, err := models.ProtectedRootOf(e.s, projectID)
+	if err != nil {
+		return e.refuse("the target project could not be resolved")
+	}
+	if root == nil || root.Kind != models.ProtectedKindTeamRoot {
+		return e.refuse("a bot may only be given work beneath a Team root")
+	}
 	protected, err := models.GetProtectedEntityForProject(e.s, projectID)
 	if err != nil {
 		return e.refuse("the target project could not be resolved")
@@ -104,7 +127,51 @@ func (e *managedEval) requireOwnBotOnSubProject(bot *user.User) error {
 	if others > 0 {
 		return e.refuse("the project is already given to another bot")
 	}
+	foreign, err := e.holdsAnotherBotsWork(projectID, bot.ID)
+	if err != nil {
+		return e.refuse("the target project's work could not be read")
+	}
+	if foreign {
+		return e.refuse("the project holds another bot's work")
+	}
 	return nil
+}
+
+// holdsAnotherBotsWork reports whether a project holds work of any bot other
+// than botID (0: of any bot): a task it created or is assigned, or a comment,
+// attachment or label it made. Reactions and time entries are not counted.
+//
+// A SUBSCRIPTION COUNTS AS WORK because it is the one mark that outlives the
+// ways attribution is otherwise lost. Assigning a bot subscribes it to the
+// task, and nothing but deleting the bot removes that row: not unassigning it,
+// not removing its share, not moving the task, and duplicating the task
+// subscribes the bot to the copy as well, while the copy's attachments are
+// re-created in the duplicator's name.
+func (e *managedEval) holdsAnotherBotsWork(projectID, botID int64) (bool, error) {
+	otherBots := builder.Select("id").From("users").
+		Where(builder.And(builder.Gt{"bot_owner_id": 0}, builder.Neq{"id": botID}))
+	tasksHere := builder.Select("id").From("tasks").Where(builder.Eq{"project_id": projectID})
+	for _, q := range []struct {
+		table string
+		cond  builder.Cond
+	}{
+		{"tasks", builder.Eq{"project_id": projectID}.And(builder.In("created_by_id", otherBots))},
+		{"task_assignees", builder.In("task_id", tasksHere).And(builder.In("user_id", otherBots))},
+		{"task_comments", builder.In("task_id", tasksHere).And(builder.In("author_id", otherBots))},
+		{"task_attachments", builder.In("task_id", tasksHere).And(builder.In("created_by_id", otherBots))},
+		{"label_tasks", builder.In("task_id", tasksHere).And(builder.In("label_id",
+			builder.Select("id").From("labels").Where(builder.In("created_by_id", otherBots))))},
+		{"subscriptions", builder.Eq{"entity_type": int(models.SubscriptionEntityTask)}.
+			And(builder.In("entity_id", tasksHere)).And(builder.In("user_id", otherBots))},
+		{"subscriptions", builder.Eq{"entity_type": int(models.SubscriptionEntityProject), "entity_id": projectID}.
+			And(builder.In("user_id", otherBots))},
+	} {
+		found, err := e.s.Table(q.table).Where(q.cond).Exist()
+		if err != nil || found {
+			return found, err
+		}
+	}
+	return false, nil
 }
 
 // requireNoBot refuses, for `reason`, when any bot holds the project.
@@ -131,6 +198,35 @@ func (e *managedEval) botSharesOn(projectID, exceptBotID int64) (int64, error) {
 func (e *managedEval) requireOwnBot(account *user.User) error {
 	if !account.IsBot() || account.BotOwnerID != e.user.ID {
 		return e.refuse("the account is not a bot the acting user owns")
+	}
+	return nil
+}
+
+// requireBotsBeneathTeamRoot refuses moving a project to beneath anything but
+// a Team root while it or any project beneath it is shared with a bot, so a
+// bot share never ends up beneath the Public root by a move rather than a
+// share.
+func (e *managedEval) requireBotsBeneathTeamRoot(projectID, parent int64) error {
+	var bots int64
+	_, err := e.s.SQL(`WITH RECURSIVE subtree (id) AS (
+    SELECT id FROM projects WHERE id = ?
+    UNION ALL
+    SELECT p.id FROM projects p INNER JOIN subtree st ON p.parent_project_id = st.id
+)
+SELECT COUNT(*) FROM users_projects up INNER JOIN users u ON u.id = up.user_id
+WHERE up.project_id IN (SELECT id FROM subtree) AND u.bot_owner_id > 0`, projectID).Get(&bots)
+	if err != nil {
+		return e.refuse("the project's shares could not be read")
+	}
+	if bots == 0 {
+		return nil
+	}
+	root, err := models.ProtectedRootOf(e.s, parent)
+	if err != nil {
+		return e.refuse("the destination could not be resolved")
+	}
+	if root == nil || root.Kind != models.ProtectedKindTeamRoot {
+		return e.refuse("a bot's project may only sit beneath a Team root")
 	}
 	return nil
 }
