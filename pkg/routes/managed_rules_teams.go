@@ -69,6 +69,9 @@ func decideTeamsProjectDuplicate(e *managedEval) error {
 	if source != nil {
 		return e.refuse("a protected root cannot be duplicated")
 	}
+	if err := e.requireNoBot(e.projectID(), "a bot's project cannot be duplicated"); err != nil {
+		return err
+	}
 
 	body, err := e.requestBody()
 	if err != nil {
@@ -262,18 +265,27 @@ func decideTeamsTaskMove(e *managedEval) error {
 		return e.refuse("the destination is another member's Inbox")
 	}
 
-	return e.requireManagedRoot(destination)
+	if err := e.requireManagedRoot(destination); err != nil {
+		return err
+	}
+	return e.requireNoBot(destination, "a task enters a bot's project only by being created there")
 }
 
 // requireManagedParent refuses unless a project would sit beneath an authorized
 // Team or Public root. A top-level project is therefore not something a
 // customer can create: outside the provisioned topology there is no legal
 // parent to name.
+//
+// Nor may a project live beneath one a bot holds: the bot would inherit it
+// (BRA-914, see requireOwnBotOnSubProject).
 func (e *managedEval) requireManagedParent(parent int64) error {
 	if parent <= 0 {
 		return e.refuse("a project must live beneath a Team or Public root")
 	}
-	return e.requireManagedRoot(parent)
+	if err := e.requireManagedRoot(parent); err != nil {
+		return err
+	}
+	return e.requireNoBot(parent, "a bot's project cannot hold sub-projects")
 }
 
 // statedParentID reads parent_project_id from a create or duplicate request.
