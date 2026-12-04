@@ -362,8 +362,9 @@ func decideTaskDuplicate(e *managedEval) error {
 // pathTask resolves the task a route names, or nil when there is none to
 // resolve, which the handler then answers for itself. It needs e.s.
 func (e *managedEval) pathTask() (*models.Task, error) {
-	taskID, err := strconv.ParseInt(e.c.Param("projecttask"), 10, 64)
-	if err != nil {
+	// A path that does not parse names no task; the handler answers for it.
+	taskID, _ := strconv.ParseInt(e.c.Param("projecttask"), 10, 64)
+	if taskID <= 0 {
 		return nil, nil
 	}
 	task := &models.Task{}
