@@ -120,7 +120,7 @@ func TestBRA914EachKindOfBotWorkStaysWithItsBot(t *testing.T) {
 		// that carries it and that task's title.
 		work func(t *testing.T, a *bra914Agents, token string) (int64, string)
 	}
-	plain := func(t *testing.T, a *bra914Agents) int64 {
+	plain := func(_ *testing.T, a *bra914Agents) int64 {
 		return a.userTask(&testuser1, a.agent("bravo").project, "plain handover")
 	}
 
