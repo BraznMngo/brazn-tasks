@@ -83,6 +83,8 @@ const (
 
 	// ruleLabelAttach keeps a bot's label off another bot's tasks (BRA-914).
 	ruleLabelAttach managedRule = "label-attach"
+	// ruleTaskDuplicate keeps a bot's work from being copied under a new author.
+	ruleTaskDuplicate managedRule = "task-duplicate"
 )
 
 var allManagedRules = []managedRule{
@@ -102,6 +104,7 @@ var allManagedRules = []managedRule{
 	ruleBotCreate,
 	ruleBotToken,
 	ruleLabelAttach,
+	ruleTaskDuplicate,
 }
 
 // KnownManagedRules returns every rule name route-classification.json may use,

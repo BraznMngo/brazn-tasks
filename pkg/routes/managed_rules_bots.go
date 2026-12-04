@@ -54,6 +54,7 @@ func init() {
 	// Attaching a label is ordinary task work, so this is decided before any
 	// entitlement is read and refuses only the one case it exists for.
 	registerPreflightRule(ruleLabelAttach, decideLabelAttach)
+	registerPreflightRule(ruleTaskDuplicate, decideTaskDuplicate)
 }
 
 // decideBotToken admits a token only for a bot the acting user owns. A token
@@ -88,10 +89,11 @@ func decideBotToken(e *managedEval) error {
 // came from - a task moved out of another bot's project, or that bot's own
 // project after its share was removed. Work cannot arrive after the share
 // either: moves into a bot's project are refused (decideTeamsTaskMove), and so
-// is putting a label another bot made on its tasks (decideLabelAttach). A
-// project holding a bot's work is never duplicated
-// (decideTeamsProjectDuplicate); and a project with a bot share beneath it
-// moves only beneath a Team root (requireBotsBeneathTeamRoot).
+// is putting a label another bot made on its tasks (decideLabelAttach). Nor
+// is a bot's work copied under a new author: a task or project holding it is
+// never duplicated (decideTaskDuplicate, decideTeamsProjectDuplicate). And a
+// project with a bot share beneath it moves only beneath a Team root
+// (requireBotsBeneathTeamRoot).
 //
 // What it does not guarantee. Once a bot is deleted, which ONE's take-out
 // does, its comments, assignments, uploads and subscriptions go with it, and
@@ -152,45 +154,63 @@ func (e *managedEval) requireOwnBotOnSubProject(bot *user.User) error {
 // than botID (0: of any bot) - anything a bot made that the project shows: a
 // task it created or is assigned, its comments, attachments, labels,
 // reactions, relations, reminders, time entries and kanban buckets. What is
-// left out is private to the bot: favourites, unread marks, saved filters.
+// left out is private to the bot (favourites, unread marks, saved filters) or
+// carries no author to count: a project view a bot creates records none.
 //
 // A SUBSCRIPTION COUNTS AS WORK because it is the one mark that outlives the
 // ways attribution is otherwise lost. Assigning a bot subscribes it to the
 // task, and nothing but deleting the bot removes that row: not unassigning it,
-// not removing its share, not moving the task, and duplicating the task
-// subscribes the bot to the copy as well, while the copy's attachments are
-// re-created in the duplicator's name.
+// not removing its share, not moving the task.
 func (e *managedEval) holdsAnotherBotsWork(projectID, botID int64) (bool, error) {
+	return e.holdsBotWork(builder.Select("id").From("tasks").Where(builder.Eq{"project_id": projectID}),
+		projectID, botID)
+}
+
+// taskHoldsBotWork is holdsAnotherBotsWork for one task and any bot, counting
+// the kinds that belong to a task rather than to its project.
+func (e *managedEval) taskHoldsBotWork(taskID int64) (bool, error) {
+	return e.holdsBotWork(builder.Select("id").From("tasks").Where(builder.Eq{"id": taskID}), 0, 0)
+}
+
+// holdsBotWork looks for work of any bot but botID on the tasks `tasks`
+// selects and, when projectID is set, on that project itself.
+func (e *managedEval) holdsBotWork(tasks *builder.Builder, projectID, botID int64) (bool, error) {
 	otherBots := builder.Select("id").From("users").
 		Where(builder.And(builder.Gt{"bot_owner_id": 0}, builder.Neq{"id": botID}))
-	tasksHere := builder.Select("id").From("tasks").Where(builder.Eq{"project_id": projectID})
-	for _, q := range []struct {
+	type query struct {
 		table string
 		cond  builder.Cond
-	}{
-		{"tasks", builder.Eq{"project_id": projectID}.And(builder.In("created_by_id", otherBots))},
-		{"task_assignees", builder.In("task_id", tasksHere).And(builder.In("user_id", otherBots))},
-		{"task_comments", builder.In("task_id", tasksHere).And(builder.In("author_id", otherBots))},
-		{"task_attachments", builder.In("task_id", tasksHere).And(builder.In("created_by_id", otherBots))},
-		{"label_tasks", builder.In("task_id", tasksHere).And(builder.In("label_id",
+	}
+	queries := []query{
+		{"tasks", builder.In("id", tasks).And(builder.In("created_by_id", otherBots))},
+		{"task_assignees", builder.In("task_id", tasks).And(builder.In("user_id", otherBots))},
+		{"task_comments", builder.In("task_id", tasks).And(builder.In("author_id", otherBots))},
+		{"task_attachments", builder.In("task_id", tasks).And(builder.In("created_by_id", otherBots))},
+		{"label_tasks", builder.In("task_id", tasks).And(builder.In("label_id",
 			builder.Select("id").From("labels").Where(builder.In("created_by_id", otherBots))))},
 		{"subscriptions", builder.Eq{"entity_type": int(models.SubscriptionEntityTask)}.
-			And(builder.In("entity_id", tasksHere)).And(builder.In("user_id", otherBots))},
-		{"subscriptions", builder.Eq{"entity_type": int(models.SubscriptionEntityProject), "entity_id": projectID}.
-			And(builder.In("user_id", otherBots))},
+			And(builder.In("entity_id", tasks)).And(builder.In("user_id", otherBots))},
 		{"reactions", builder.Eq{"entity_kind": int(models.ReactionKindTask)}.
-			And(builder.In("entity_id", tasksHere)).And(builder.In("user_id", otherBots))},
+			And(builder.In("entity_id", tasks)).And(builder.In("user_id", otherBots))},
 		{"reactions", builder.Eq{"entity_kind": int(models.ReactionKindComment)}.
-			And(builder.In("entity_id", builder.Select("id").From("task_comments").Where(builder.In("task_id", tasksHere)))).
+			And(builder.In("entity_id", builder.Select("id").From("task_comments").Where(builder.In("task_id", tasks)))).
 			And(builder.In("user_id", otherBots))},
-		{"task_relations", builder.Or(builder.In("task_id", tasksHere), builder.In("other_task_id", tasksHere)).
+		{"task_relations", builder.Or(builder.In("task_id", tasks), builder.In("other_task_id", tasks)).
 			And(builder.In("created_by_id", otherBots))},
-		{"task_reminders", builder.In("task_id", tasksHere).And(builder.In("created_by_id", otherBots))},
-		{"time_entries", builder.Or(builder.In("task_id", tasksHere), builder.Eq{"project_id": projectID}).
-			And(builder.In("user_id", otherBots))},
-		{"buckets", builder.In("project_view_id", builder.Select("id").From("project_views").Where(builder.Eq{"project_id": projectID})).
-			And(builder.In("created_by_id", otherBots))},
-	} {
+		{"task_reminders", builder.In("task_id", tasks).And(builder.In("created_by_id", otherBots))},
+		{"time_entries", builder.In("task_id", tasks).And(builder.In("user_id", otherBots))},
+	}
+	if projectID > 0 {
+		queries = append(queries,
+			query{"subscriptions", builder.Eq{"entity_type": int(models.SubscriptionEntityProject), "entity_id": projectID}.
+				And(builder.In("user_id", otherBots))},
+			query{"time_entries", builder.Eq{"project_id": projectID}.And(builder.In("user_id", otherBots))},
+			query{"buckets", builder.In("project_view_id",
+				builder.Select("id").From("project_views").Where(builder.Eq{"project_id": projectID})).
+				And(builder.In("created_by_id", otherBots))},
+		)
+	}
+	for _, q := range queries {
 		found, err := e.s.Table(q.table).Where(q.cond).Exist()
 		if err != nil || found {
 			return found, err
@@ -258,8 +278,9 @@ WHERE up.project_id IN (SELECT id FROM subtree) AND u.bot_owner_id > 0`, project
 
 // decideLabelAttach refuses putting a label a bot made on a task in a project
 // another bot holds. No share rule sees that: the project was shared before the
-// label arrived. Every other label passes, entitlement or none. A label that
-// cannot be resolved is refused, since what it is cannot be checked.
+// label arrived. Every other label passes, entitlement or none. A task or label
+// that does not exist passes too, so the handler gives its own 404: nothing can
+// be attached to or with something that is not there.
 func decideLabelAttach(e *managedEval) error {
 	body, err := e.requestBody()
 	if err != nil {
@@ -280,20 +301,18 @@ func decideLabelAttach(e *managedEval) error {
 	defer s.Close()
 	e.s = s
 
-	taskID, err := strconv.ParseInt(e.c.Param("projecttask"), 10, 64)
-	if err != nil {
-		return e.refuse("the request does not name its task")
-	}
-	task := &models.Task{}
-	has, err := s.Table("tasks").ID(taskID).Cols("project_id").Get(task)
-	if err != nil || !has {
-		return e.refuse("the task could not be resolved")
+	task, err := e.pathTask()
+	if err != nil || task == nil {
+		return err
 	}
 	for _, labelID := range labelIDs {
 		label := &models.Label{}
 		has, err := s.Table("labels").ID(labelID).Cols("created_by_id").Get(label)
-		if err != nil || !has {
+		if err != nil {
 			return e.refuse("the label could not be resolved")
+		}
+		if !has {
+			continue
 		}
 		madeByBot, err := s.Table("users").Where("id = ? AND bot_owner_id > 0", label.CreatedByID).Exist()
 		if err != nil {
@@ -311,4 +330,49 @@ func decideLabelAttach(e *managedEval) error {
 		}
 	}
 	return nil
+}
+
+// decideTaskDuplicate refuses copying a task a bot holds or worked on. A copy
+// is made in the duplicator's name - its creator and every attachment - so
+// the bot's mark would not travel with it and the copy could go to another
+// bot. Every other task duplicates as before, entitlement or none, and a task
+// that does not exist passes to the handler's 404.
+func decideTaskDuplicate(e *managedEval) error {
+	s := db.NewSession()
+	defer s.Close()
+	e.s = s
+
+	task, err := e.pathTask()
+	if err != nil || task == nil {
+		return err
+	}
+	if err := e.requireNoBot(task.ProjectID, "a task in a bot's project cannot be duplicated"); err != nil {
+		return err
+	}
+	worked, err := e.taskHoldsBotWork(task.ID)
+	if err != nil {
+		return e.refuse("the task's work could not be read")
+	}
+	if worked {
+		return e.refuse("a task holding a bot's work cannot be duplicated")
+	}
+	return nil
+}
+
+// pathTask resolves the task a route names, or nil when there is none to
+// resolve, which the handler then answers for itself. It needs e.s.
+func (e *managedEval) pathTask() (*models.Task, error) {
+	taskID, err := strconv.ParseInt(e.c.Param("projecttask"), 10, 64)
+	if err != nil {
+		return nil, nil
+	}
+	task := &models.Task{}
+	has, err := e.s.Table("tasks").ID(taskID).Cols("id", "project_id").Get(task)
+	if err != nil {
+		return nil, e.refuse("the task could not be resolved")
+	}
+	if !has {
+		return nil, nil
+	}
+	return task, nil
 }

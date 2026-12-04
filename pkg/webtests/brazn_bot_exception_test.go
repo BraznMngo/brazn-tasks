@@ -554,7 +554,8 @@ func TestCollaborationOwnersRemoveOrdinaryShares(t *testing.T) {
 // list lets that kind's case through; dropping the Team-root check lets "a
 // leaf beneath the Public root" through; dropping requireBotsBeneathTeamRoot
 // lets both Public moves through; dropping either subscription entry lets its
-// case through; dropping the work check in decideTeamsProjectDuplicate lets
+// case through ("a task B was unassigned from, taken out" for the task one);
+// dropping the work check in decideTeamsProjectDuplicate lets
 // "a project holding B's work duplicated" through.
 func TestBotWorkNeverReachesAnotherBot(t *testing.T) {
 	for _, edition := range []string{entitlement.EditionTeams, entitlement.EditionCollaboration} {
@@ -725,25 +726,17 @@ func TestBotWorkNeverReachesAnotherBot(t *testing.T) {
 				assert.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
 			})
 
-			// Attribution lost on the way: B's task duplicated, B unassigned from
-			// the copy, the copy taken out. Only B's subscription is left on it.
-			t.Run("a duplicate of B's task, unassigned and taken out", func(t *testing.T) {
+			// Attribution lost on the way: B assigned, then unassigned, and the
+			// task taken out. Only B's subscription is left on it. (Duplicating
+			// the task is refused outright; see TestBotWorkIsNotCopiedByTaskDuplicate.)
+			t.Run("a task B was unassigned from, taken out", func(t *testing.T) {
 				task := newTask(subB)
 				rec := as(http.MethodPost, fmt.Sprintf("/api/v2/tasks/%d/assignees", task), fmt.Sprintf(`{"user_id":%d}`, botB))
 				require.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
-				rec = as(http.MethodPost, fmt.Sprintf("/api/v2/tasks/%d/duplicate", task), "{}")
+				rec = as(http.MethodDelete, fmt.Sprintf("/api/v2/tasks/%d/assignees/%d", task, botB), "")
 				require.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
-				var dup struct {
-					Task struct {
-						ID int64 `json:"id"`
-					} `json:"duplicated_task"`
-				}
-				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &dup))
-				require.NotZero(t, dup.Task.ID, rec.Body.String())
-				rec = as(http.MethodDelete, fmt.Sprintf("/api/v2/tasks/%d/assignees/%d", dup.Task.ID, botB), "")
-				require.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
-				leaf := env.newProject(&testuser1, "Copied out", agents)
-				rec = humaRequest(t, env.e, http.MethodPatch, fmt.Sprintf("/api/v2/tasks/%d", dup.Task.ID),
+				leaf := env.newProject(&testuser1, "Unassigned out", agents)
+				rec = humaRequest(t, env.e, http.MethodPatch, fmt.Sprintf("/api/v2/tasks/%d", task),
 					fmt.Sprintf(`{"project_id":%d}`, leaf), env.tokenFor(&testuser1), "application/merge-patch+json")
 				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 				assertManagedRefusal(t, share(leaf, "bot-a"))
@@ -887,4 +880,91 @@ func TestBotLabelStaysOffAnotherBotsTasks(t *testing.T) {
 			assert.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
 		})
 	}
+}
+
+// TestBotWorkIsNotCopiedByTaskDuplicate is the final re-review's B1': a task
+// copy is made in the duplicator's name, creator and attachments both, so a
+// copy of a bot's task would carry its work to another bot unmarked. Every
+// other task duplicates as before, for every kind of caller. Mutation claims:
+// dropping the requireNoBot call in decideTaskDuplicate lets "a task in B's
+// project" through; dropping the taskHoldsBotWork check lets "a task holding
+// B's upload" through.
+func TestBotWorkIsNotCopiedByTaskDuplicate(t *testing.T) {
+	env, teamRoot := newBotExceptionEnv(t, entitlement.EditionTeams)
+	env.grant(testuser2.ID, entitlement.EditionPersonal, false)
+	as := func(u *user.User, method, path, body string) *httptest.ResponseRecorder {
+		return env.request(method, path, body, u)
+	}
+	newTask := func(u *user.User, project int64) int64 {
+		return createdID(t, as(u, http.MethodPost, fmt.Sprintf("/api/v2/projects/%d/tasks", project), `{"title":"work"}`))
+	}
+	botB := createdID(t, as(&testuser1, http.MethodPost, "/api/v2/user/bots", `{"username":"bot-b","name":"B"}`))
+	subB := env.newProject(&testuser1, "B (b)", teamRoot)
+	createdID(t, as(&testuser1, http.MethodPost, fmt.Sprintf("/api/v2/projects/%d/users", subB), `{"username":"bot-b","permission":1}`))
+	loose := env.newProject(&testuser1, "Loose", teamRoot)
+
+	inB := newTask(&testuser1, subB)
+	uploaded := newTask(&testuser1, loose)
+	s := db.NewSession()
+	_, err := s.Insert(&models.TaskAttachment{TaskID: uploaded, CreatedByID: botB})
+	require.NoError(t, err)
+	require.NoError(t, s.Commit())
+	s.Close()
+
+	tasks := countRows(t, "tasks")
+	for _, c := range []struct {
+		name string
+		task int64
+	}{{"a task in B's project", inB}, {"a task holding B's upload", uploaded}} {
+		t.Run(c.name+" (v1)", func(t *testing.T) {
+			assertManagedRefusal(t, as(&testuser1, http.MethodPut, fmt.Sprintf("/api/v1/tasks/%d/duplicate", c.task), "{}"))
+		})
+		t.Run(c.name+" (v2)", func(t *testing.T) {
+			assertManagedRefusal(t, as(&testuser1, http.MethodPost, fmt.Sprintf("/api/v2/tasks/%d/duplicate", c.task), "{}"))
+		})
+	}
+	assert.Equal(t, tasks, countRows(t, "tasks"), "a refused duplicate was stored")
+
+	duplicated := func(t *testing.T, rec *httptest.ResponseRecorder) {
+		t.Helper()
+		assert.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
+	}
+	t.Run("control: an ordinary task on Teams, v1 and v2", func(t *testing.T) {
+		task := newTask(&testuser1, loose)
+		duplicated(t, as(&testuser1, http.MethodPut, fmt.Sprintf("/api/v1/tasks/%d/duplicate", task), "{}"))
+		duplicated(t, as(&testuser1, http.MethodPost, fmt.Sprintf("/api/v2/tasks/%d/duplicate", task), "{}"))
+	})
+	t.Run("control: Personal", func(t *testing.T) {
+		task := newTask(&testuser2, env.newProject(&testuser2, "Mine", 0))
+		duplicated(t, as(&testuser2, http.MethodPost, fmt.Sprintf("/api/v2/tasks/%d/duplicate", task), "{}"))
+	})
+	t.Run("control: no entitlement", func(t *testing.T) {
+		task := newTask(&testuser6, env.newProject(&testuser6, "Mine", 0))
+		duplicated(t, as(&testuser6, http.MethodPost, fmt.Sprintf("/api/v2/tasks/%d/duplicate", task), "{}"))
+	})
+	t.Run("control: a human's API token", func(t *testing.T) {
+		everything := models.APIPermissions{}
+		for group, routes := range models.GetAPITokenRoutes() {
+			for permission := range routes {
+				everything[group] = append(everything[group], permission)
+			}
+		}
+		token := &models.APIToken{Title: "mine", APIPermissions: everything, ExpiresAt: time.Now().Add(time.Hour)}
+		s := db.NewSession()
+		require.NoError(t, token.Create(s, &testuser1))
+		require.NoError(t, s.Commit())
+		s.Close()
+		task := newTask(&testuser1, loose)
+		duplicated(t, humaRequest(t, env.e, http.MethodPost, fmt.Sprintf("/api/v2/tasks/%d/duplicate", task), "{}", token.Token, ""))
+	})
+
+	// What does not exist is the handler's to answer (N1), not the gate's.
+	t.Run("a task that does not exist answers 404", func(t *testing.T) {
+		rec := as(&testuser1, http.MethodPost, "/api/v2/tasks/999999/duplicate", "{}")
+		assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
+	})
+	t.Run("a label that does not exist answers 404", func(t *testing.T) {
+		rec := as(&testuser1, http.MethodPost, fmt.Sprintf("/api/v2/tasks/%d/labels", newTask(&testuser1, loose)), `{"label_id":999999}`)
+		assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
+	})
 }

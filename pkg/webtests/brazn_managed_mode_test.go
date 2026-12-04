@@ -27,6 +27,7 @@ import (
 
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/auth"
 	"code.vikunja.io/api/pkg/routes"
 
@@ -205,21 +206,35 @@ func currentTaskProjectID(t *testing.T, e *echo.Echo, taskID int64) int64 {
 // cheated by sending a flat project_id would pass even if the gate could not
 // read a bulk move at all.
 //
-// The label-attach rule (BRA-914) is the same kind of route: attaching an
-// ordinary label passes, so its probe names a label that does not exist, which
-// the gate cannot check and therefore refuses.
+// The label-attach and task-duplicate rules (BRA-914) are the same kind of
+// route: an ordinary label or task passes, and only bot work is refused. The
+// sweep therefore gives project 1 to a bot (sweepBotShare), which puts task 1
+// in a bot's project, and the label probe names fixture label 9, made by a
+// different bot.
 func guardedProbe(route managedClassifiedRoute) string {
 	switch route.Managed {
 	case "task-move":
 		return taskBody(route, unreachableProjectID, "")
 	case "label-attach":
-		return fmt.Sprintf(`{"label_id":%d,"labels":[{"id":%d}]}`, unreachableLabelID, unreachableLabelID)
+		return fmt.Sprintf(`{"label_id":%d,"labels":[{"id":%d}]}`, fixtureBotLabelID, fixtureBotLabelID)
 	}
 	return "{}"
 }
 
-// unreachableLabelID names a label that does not exist.
-const unreachableLabelID = 9999
+// fixtureBotLabelID is label 9, made by bot 23 (user 21's) in the fixtures.
+const fixtureBotLabelID = 9
+
+// sweepBotShare gives fixture project 1 to bot 24 (user 22's), so a probe on
+// task 1 or project 1 meets the bot rules in their guarded meaning.
+func sweepBotShare(t *testing.T) {
+	t.Helper()
+
+	s := db.NewSession()
+	defer s.Close()
+	_, err := s.Insert(&models.ProjectUser{ProjectID: 1, UserID: 24, Permission: models.PermissionRead})
+	require.NoError(t, err)
+	require.NoError(t, s.Commit())
+}
 
 // taskBody builds a task update body for either task route shape. A project of
 // 0 means "change no project", which is what an ordinary edit looks like.
@@ -258,6 +273,7 @@ func taskBody(route managedClassifiedRoute, projectID int64, title string) strin
 // gate's presence on that group is still covered.
 func TestManagedModeReachesEveryGuardedRoute(t *testing.T) {
 	e := managedModeEcho(t, true)
+	sweepBotShare(t)
 
 	registered := make(map[string]bool)
 	for _, route := range e.Router().Routes() {
