@@ -422,9 +422,12 @@ func runBRA914Flow(t *testing.T, env *bra914Env, agentsParent int64) bra914Flow 
 // top-level placement is TestBRA914ConsumerSequenceAsOneSendsIt.
 //
 // MUTATION CLAIM: deleting the exception (restoring "disabled" on
-// POST /api/v2/user/bots or POST /api/v2/tokens, or refusing the bot as a
-// share target in requireEntitledTarget) makes this fail at that step - those
-// are the three refusals the base build gives.
+// POST /api/v2/user/bots or POST /api/v2/tokens, or sending a bot target back
+// through requireEntitledAccount in decideTeamsProjectShare) makes this fail
+// at that step - those are the three refusals the base build gives (observed
+// on bfde30613). Removing the Collaboration access-revoke registration in
+// managed_rules_bots.go fails the Collaboration take-out (observed on the dev
+// head by mutation).
 func TestBRA914BotExceptionWorksOnTeamsAndCollaboration(t *testing.T) {
 	for _, edition := range []string{entitlement.EditionTeams, entitlement.EditionCollaboration} {
 		t.Run(edition, func(t *testing.T) {
@@ -685,10 +688,12 @@ func TestBRA914BotTokenCannotCreateABotOrAToken(t *testing.T) {
 // as "disabled" (or any rule that refuses on these editions) makes the owner's
 // case fail with 404/403. The colleague's refusals come from upstream
 // (CanDelete / isOwner / project admin), so removing the exception does not
-// affect them - except the share removal on Collaboration, which on the base
-// build is refused by the gate itself: ruleAccessRevoke has no Collaboration
-// registration in managed_rules_core.go, so "no policy is defined for this
-// edition" refuses the owner and the colleague alike.
+// affect them. On Collaboration the colleague's share removal is refused by
+// the gate first (decideCollaborationAccessRevoke: the bot is not theirs), and
+// by upstream behind it. On the base build (bfde30613) ruleAccessRevoke had no
+// Collaboration registration at all, so the OWNER's share removal was refused
+// too; removing that registration again fails this test (observed by
+// mutation).
 func TestBRA914OwnerCanDeleteTheBotItsTokenAndTheShare(t *testing.T) {
 	for _, edition := range []string{entitlement.EditionTeams, entitlement.EditionCollaboration} {
 		t.Run(edition, func(t *testing.T) {
