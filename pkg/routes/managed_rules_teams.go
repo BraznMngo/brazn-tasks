@@ -269,11 +269,24 @@ func decideTeamsTaskMove(e *managedEval) error {
 // Team or Public root. A top-level project is therefore not something a
 // customer can create: outside the provisioned topology there is no legal
 // parent to name.
+//
+// Nor may a project live beneath one a bot holds: the bot would inherit it
+// (BRA-914, see requireOwnBotOnSubProject).
 func (e *managedEval) requireManagedParent(parent int64) error {
 	if parent <= 0 {
 		return e.refuse("a project must live beneath a Team or Public root")
 	}
-	return e.requireManagedRoot(parent)
+	if err := e.requireManagedRoot(parent); err != nil {
+		return err
+	}
+	bots, err := e.botSharesOn(parent, 0)
+	if err != nil {
+		return e.refuse("the parent project's shares could not be read")
+	}
+	if bots > 0 {
+		return e.refuse("a bot's project cannot hold sub-projects")
+	}
+	return nil
 }
 
 // statedParentID reads parent_project_id from a create or duplicate request.

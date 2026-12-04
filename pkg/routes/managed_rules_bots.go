@@ -45,11 +45,6 @@ func init() {
 		})
 		registerEditionRule(ruleBotToken, edition, decideBotToken)
 	}
-
-	// Collaboration has no revocation rule of its own, so every revocation is
-	// refused there. Only the exception's take-out - withdrawing a sub-project
-	// from the user's own bot - is opened, so nothing else changes.
-	registerEditionRule(ruleAccessRevoke, entitlement.EditionCollaboration, decideCollaborationAccessRevoke)
 }
 
 // decideBotToken admits a token only for a bot the acting user owns. A token
@@ -70,39 +65,52 @@ func decideBotToken(e *managedEval) error {
 	return e.requireOwnBot(owner)
 }
 
-// decideCollaborationAccessRevoke opens only the revocation of a share held by
-// the acting user's own bot. decideAccessRevoke then still keeps the protected
-// roots out of reach.
-func decideCollaborationAccessRevoke(e *managedEval) error {
-	target, err := e.targetAccount()
-	if err != nil {
-		return err
-	}
-	if target == nil || !target.IsBot() {
-		return e.refuse("no policy is defined for this edition")
-	}
-	if err := e.requireOwnBot(target); err != nil {
-		return err
-	}
-	return decideAccessRevoke(e)
-}
-
 // requireOwnBotOnSubProject admits a share to the acting user's own bot on a
-// sub-project. A protected root is never given to a bot: a Team root would
-// hand the bot the whole team's work. The caller has already established that
-// the project sits under a Team or Public root.
+// sub-project. The caller has already established that the project sits under
+// a Team or Public root.
+//
+// BOTS ARE KEPT APART BY KEEPING EVERY BOT SHARE ON A LEAF THAT NO OTHER BOT
+// HOLDS. A share reaches every descendant of its project, so a share on a
+// protected root, or on any project with children (an "Agents" parent), would
+// hand the bot other bots' sub-projects. requireManagedParent keeps the leaf a
+// leaf afterwards: nothing may be created, duplicated or moved beneath a
+// project a bot holds.
 func (e *managedEval) requireOwnBotOnSubProject(bot *user.User) error {
 	if err := e.requireOwnBot(bot); err != nil {
 		return err
 	}
-	protected, err := models.GetProtectedEntityForProject(e.s, e.projectID())
+	projectID := e.projectID()
+	protected, err := models.GetProtectedEntityForProject(e.s, projectID)
 	if err != nil {
 		return e.refuse("the target project could not be resolved")
 	}
 	if protected != nil {
 		return e.refuse("a bot may be given a sub-project, never a protected root")
 	}
+	hasChildren, err := e.s.Where("parent_project_id = ?", projectID).Exist(&models.Project{})
+	if err != nil {
+		return e.refuse("the target project could not be resolved")
+	}
+	if hasChildren {
+		return e.refuse("a bot may only be given a project with no sub-projects")
+	}
+	others, err := e.botSharesOn(projectID, bot.ID)
+	if err != nil {
+		return e.refuse("the target project's shares could not be read")
+	}
+	if others > 0 {
+		return e.refuse("the project is already given to another bot")
+	}
 	return nil
+}
+
+// botSharesOn counts the bots other than exceptBotID a project is shared with.
+func (e *managedEval) botSharesOn(projectID, exceptBotID int64) (int64, error) {
+	return e.s.Table("users_projects").
+		Join("INNER", "users", "users.id = users_projects.user_id").
+		Where("users_projects.project_id = ? AND users.bot_owner_id > 0 AND users.id != ?",
+			projectID, exceptBotID).
+		Count()
 }
 
 func (e *managedEval) requireOwnBot(account *user.User) error {
