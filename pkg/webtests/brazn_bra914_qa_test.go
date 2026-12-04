@@ -276,11 +276,9 @@ type bra914Flow struct {
 // /api/v2), with the user's own session credential, then the bot's token, then
 // the take-out.
 //
-// agentsParent is the one place the two callers differ. 0 is ONE exactly: a
-// top-level "Agents" project with no parent. A Team root id puts "Agents"
-// beneath it, which is the only place managed Teams lets a customer create a
-// project today - see TestBRA914ConsumerSequenceAsOneSendsIt for why both
-// exist.
+// agentsParent is the root "Agents" is created beneath (decision 1, 5 Dec
+// 2026). 0 would send the top-level placement, which stays refused - see
+// TestBRA914TopLevelAgentsStaysRefused.
 func runBRA914Flow(t *testing.T, env *bra914Env, agentsParent int64) bra914Flow {
 	t.Helper()
 
@@ -437,20 +435,48 @@ func TestBRA914BotExceptionWorksOnTeamsAndCollaboration(t *testing.T) {
 	}
 }
 
-// TestBRA914ConsumerSequenceAsOneSendsIt is the same sequence exactly as ONE's
-// desktop code sends it: "Agents" is a TOP-LEVEL project with no parent.
+// TestBRA914ConsumerSequenceAsOneSendsIt is ONE's sequence under Sebastian's
+// decision 1 (5 Dec 2026): "Agents can live beneath the authorized Team root
+// or, in Collaboration, the user's own project root. Keep the existing
+// topology rules."
 //
-// Managed Teams and Collaboration refuse a top-level project
-// (decideTeamsProjectCreate -> requireManagedParent, and
-// TestTeamsPolicyRefusesUnmanagedTopLevelProjects asserts that refusal). If
-// this fails at `POST /projects {"title":"Agents"}`, the consumer and the
-// policy disagree, and which one changes is Sebastian's decision. This test is
-// deliberately NOT bent to pass: it states what the consumer needs.
+// The topology is built by the real provisioning operation
+// (models.ProvisionTeamRoots, create_team_roots), not by hand. This fork has
+// no Collaboration-specific provisioning: Collaboration is provisioned through
+// the same operation as Teams, so the user's own project root on Collaboration
+// is the Team root provisioned for the user's own subject and organization -
+// the root of the primary team the user administers. On both editions
+// "Agents" is therefore created beneath that root.
+//
+// The earlier top-level placement is pinned as still refused in
+// TestBRA914TopLevelAgentsStaysRefused.
 func TestBRA914ConsumerSequenceAsOneSendsIt(t *testing.T) {
 	for _, edition := range []string{entitlement.EditionTeams, entitlement.EditionCollaboration} {
 		t.Run(edition, func(t *testing.T) {
-			env := newBRA914Env(t, edition)
-			runBRA914Flow(t, env, 0)
+			org := newBRA914OrgEnv(t, edition)
+			runBRA914Flow(t, org.bra914Env, org.teamRoot)
+		})
+	}
+}
+
+// TestBRA914TopLevelAgentsStaysRefused pins decision 1's "keep the existing
+// topology rules": the top-level "Agents" project ONE used to send is still
+// refused on Teams and Collaboration, by the managed gate (code 20002), and
+// nothing is written.
+//
+// MUTATION CLAIM: deleting the parent <= 0 refusal in requireManagedParent
+// (managed_rules_teams.go) makes this fail - upstream creates a top-level
+// project for any user (201, one more projects row).
+func TestBRA914TopLevelAgentsStaysRefused(t *testing.T) {
+	for _, edition := range []string{entitlement.EditionTeams, entitlement.EditionCollaboration} {
+		t.Run(edition, func(t *testing.T) {
+			org := newBRA914OrgEnv(t, edition)
+			before := bra914Snapshot(t)
+			rec := org.request(http.MethodPost, "/api/v2/projects", `{"title":"Agents"}`, &testuser1)
+			bra914Refused(t, rec, before, http.StatusForbidden)
+			assert.JSONEq(t, `{"title":"Forbidden","status":403,"code":20002,`+
+				`"detail":"This operation is managed by Brazn and is not available for this account."}`,
+				rec.Body.String())
 		})
 	}
 }
