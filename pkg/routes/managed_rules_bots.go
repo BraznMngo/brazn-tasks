@@ -79,15 +79,21 @@ func decideBotToken(e *managedEval) error {
 // project. And no share may hand a bot a project holding another bot's work
 // (holdsAnotherBotsWork), which is the one check that sees work wherever it
 // came from - a task moved out of another bot's project, or that bot's own
-// project after its share was removed. Moves into a bot's project and copies
-// of one are refused as well (decideTeamsTaskMove,
-// decideTeamsProjectDuplicate), so work cannot arrive after the share either.
+// project after its share was removed. Moves into a bot's project are refused
+// (decideTeamsTaskMove), so work cannot arrive after the share either; a
+// project holding a bot's work is never duplicated
+// (decideTeamsProjectDuplicate); and a project with a bot share beneath it
+// moves only beneath a Team root (requireBotsBeneathTeamRoot).
 //
-// What it does not guarantee: once a bot is deleted its comments, assignments
-// and uploads go with it, and its project may be handed to another bot, which
-// then reads whatever the first bot wrote into task titles and descriptions.
-// That residual is accepted (product owner note, 5 December). A bot receives
-// no notifications at all: user.User.ShouldNotify refuses every bot.
+// What it does not guarantee. Once a bot is deleted, which ONE's take-out
+// does, its comments, assignments, uploads and subscriptions go with it, and
+// its project may be handed to another bot, which then reads whatever the
+// first bot wrote into task titles and descriptions - accepted (product owner
+// note, 5 December). The same holds, while the bot still exists, for a task
+// the bot was never assigned: what it typed into that task carries no mark of
+// it, so the task can leave its project and go to another bot. A bot receives
+// no notifications at all: upstream's user.User.ShouldNotify refuses every
+// bot, and this guarantee rests on that line.
 func (e *managedEval) requireOwnBotOnSubProject(bot *user.User) error {
 	if err := e.requireOwnBot(bot); err != nil {
 		return err
@@ -132,8 +138,15 @@ func (e *managedEval) requireOwnBotOnSubProject(bot *user.User) error {
 }
 
 // holdsAnotherBotsWork reports whether a project holds work of any bot other
-// than botID: a task it created or is assigned, or a comment, attachment or
-// label it made. Reactions and time entries are not counted.
+// than botID (0: of any bot): a task it created or is assigned, or a comment,
+// attachment or label it made. Reactions and time entries are not counted.
+//
+// A SUBSCRIPTION COUNTS AS WORK because it is the one mark that outlives the
+// ways attribution is otherwise lost. Assigning a bot subscribes it to the
+// task, and nothing but deleting the bot removes that row: not unassigning it,
+// not removing its share, not moving the task, and duplicating the task
+// subscribes the bot to the copy as well, while the copy's attachments are
+// re-created in the duplicator's name.
 func (e *managedEval) holdsAnotherBotsWork(projectID, botID int64) (bool, error) {
 	otherBots := builder.Select("id").From("users").
 		Where(builder.And(builder.Gt{"bot_owner_id": 0}, builder.Neq{"id": botID}))
@@ -148,6 +161,10 @@ func (e *managedEval) holdsAnotherBotsWork(projectID, botID int64) (bool, error)
 		{"task_attachments", builder.In("task_id", tasksHere).And(builder.In("created_by_id", otherBots))},
 		{"label_tasks", builder.In("task_id", tasksHere).And(builder.In("label_id",
 			builder.Select("id").From("labels").Where(builder.In("created_by_id", otherBots))))},
+		{"subscriptions", builder.Eq{"entity_type": int(models.SubscriptionEntityTask)}.
+			And(builder.In("entity_id", tasksHere)).And(builder.In("user_id", otherBots))},
+		{"subscriptions", builder.Eq{"entity_type": int(models.SubscriptionEntityProject), "entity_id": projectID}.
+			And(builder.In("user_id", otherBots))},
 	} {
 		found, err := e.s.Table(q.table).Where(q.cond).Exist()
 		if err != nil || found {
@@ -181,6 +198,35 @@ func (e *managedEval) botSharesOn(projectID, exceptBotID int64) (int64, error) {
 func (e *managedEval) requireOwnBot(account *user.User) error {
 	if !account.IsBot() || account.BotOwnerID != e.user.ID {
 		return e.refuse("the account is not a bot the acting user owns")
+	}
+	return nil
+}
+
+// requireBotsBeneathTeamRoot refuses moving a project to beneath anything but
+// a Team root while it or any project beneath it is shared with a bot, so a
+// bot share never ends up beneath the Public root by a move rather than a
+// share.
+func (e *managedEval) requireBotsBeneathTeamRoot(projectID, parent int64) error {
+	var bots int64
+	_, err := e.s.SQL(`WITH RECURSIVE subtree (id) AS (
+    SELECT id FROM projects WHERE id = ?
+    UNION ALL
+    SELECT p.id FROM projects p INNER JOIN subtree st ON p.parent_project_id = st.id
+)
+SELECT COUNT(*) FROM users_projects up INNER JOIN users u ON u.id = up.user_id
+WHERE up.project_id IN (SELECT id FROM subtree) AND u.bot_owner_id > 0`, projectID).Get(&bots)
+	if err != nil {
+		return e.refuse("the project's shares could not be read")
+	}
+	if bots == 0 {
+		return nil
+	}
+	root, err := models.ProtectedRootOf(e.s, parent)
+	if err != nil {
+		return e.refuse("the destination could not be resolved")
+	}
+	if root == nil || root.Kind != models.ProtectedKindTeamRoot {
+		return e.refuse("a bot's project may only sit beneath a Team root")
 	}
 	return nil
 }

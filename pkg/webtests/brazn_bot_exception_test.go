@@ -551,7 +551,10 @@ func TestCollaborationOwnersRemoveOrdinaryShares(t *testing.T) {
 // holdsAnotherBotsWork call in requireOwnBotOnSubProject lets both of the
 // re-review's paths through and every per-kind case; dropping one entry of its
 // list lets that kind's case through; dropping the Team-root check lets "a
-// leaf beneath the Public root" through.
+// leaf beneath the Public root" through; dropping requireBotsBeneathTeamRoot
+// lets both Public moves through; dropping either subscription entry lets its
+// case through; dropping the work check in decideTeamsProjectDuplicate lets
+// "a project holding B's work duplicated" through.
 func TestBotWorkNeverReachesAnotherBot(t *testing.T) {
 	for _, edition := range []string{entitlement.EditionTeams, entitlement.EditionCollaboration} {
 		t.Run(edition, func(t *testing.T) {
@@ -664,10 +667,72 @@ func TestBotWorkNeverReachesAnotherBot(t *testing.T) {
 				})
 			}
 
+			public := env.newProject(&testuser1, "Public", 0)
+			env.protect(models.ProtectedKindPublicRoot, public, 0)
 			t.Run("a leaf beneath the Public root", func(t *testing.T) {
-				public := env.newProject(&testuser1, "Public", 0)
-				env.protect(models.ProtectedKindPublicRoot, public, 0)
 				assertManagedRefusal(t, share(env.newProject(&testuser1, "Out in the open", public), "bot-a"))
+			})
+
+			moveProject := func(project, parent int64, title string) *httptest.ResponseRecorder {
+				return as(http.MethodPut, fmt.Sprintf("/api/v2/projects/%d", project),
+					fmt.Sprintf(`{"title":%q,"parent_project_id":%d}`, title, parent))
+			}
+			t.Run("B's project moved beneath the Public root", func(t *testing.T) {
+				assertManagedRefusal(t, moveProject(subB, public, "B (b)"))
+			})
+			t.Run("Agents moved beneath the Public root", func(t *testing.T) {
+				assertManagedRefusal(t, moveProject(agents, public, "Agents"))
+			})
+			t.Run("control: Agents still moves within the Team root", func(t *testing.T) {
+				folder := env.newProject(&testuser1, "Folder", teamRoot)
+				rec := moveProject(agents, folder, "Agents")
+				assert.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
+			})
+
+			// Attribution lost on the way: B's task duplicated, B unassigned from
+			// the copy, the copy taken out. Only B's subscription is left on it.
+			t.Run("a duplicate of B's task, unassigned and taken out", func(t *testing.T) {
+				task := newTask(subB)
+				rec := as(http.MethodPost, fmt.Sprintf("/api/v2/tasks/%d/assignees", task), fmt.Sprintf(`{"user_id":%d}`, botB))
+				require.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
+				rec = as(http.MethodPost, fmt.Sprintf("/api/v2/tasks/%d/duplicate", task), "{}")
+				require.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
+				var dup struct {
+					Task struct {
+						ID int64 `json:"id"`
+					} `json:"duplicated_task"`
+				}
+				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &dup))
+				require.NotZero(t, dup.Task.ID, rec.Body.String())
+				rec = as(http.MethodDelete, fmt.Sprintf("/api/v2/tasks/%d/assignees/%d", dup.Task.ID, botB), "")
+				require.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
+				leaf := env.newProject(&testuser1, "Copied out", agents)
+				rec = humaRequest(t, env.e, http.MethodPatch, fmt.Sprintf("/api/v2/tasks/%d", dup.Task.ID),
+					fmt.Sprintf(`{"project_id":%d}`, leaf), env.tokenFor(&testuser1), "application/merge-patch+json")
+				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+				assertManagedRefusal(t, share(leaf, "bot-a"))
+			})
+
+			t.Run("a project holding B's work duplicated", func(t *testing.T) {
+				task := newTask(subB)
+				rec := as(http.MethodPost, fmt.Sprintf("/api/v2/tasks/%d/assignees", task), fmt.Sprintf(`{"user_id":%d}`, botB))
+				require.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
+				leaf := env.newProject(&testuser1, "Holding B's", agents)
+				rec = humaRequest(t, env.e, http.MethodPatch, fmt.Sprintf("/api/v2/tasks/%d", task),
+					fmt.Sprintf(`{"project_id":%d}`, leaf), env.tokenFor(&testuser1), "application/merge-patch+json")
+				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+				assertManagedRefusal(t, as(http.MethodPost, fmt.Sprintf("/api/v2/projects/%d/duplicate", leaf),
+					fmt.Sprintf(`{"parent_project_id":%d}`, agents)))
+			})
+
+			t.Run("a leaf B subscribed to", func(t *testing.T) {
+				leaf := env.newProject(&testuser1, "Watched by B", agents)
+				s := db.NewSession()
+				_, err := s.Insert(&models.Subscription{EntityType: models.SubscriptionEntityProject, EntityID: leaf, UserID: botB})
+				require.NoError(t, err)
+				require.NoError(t, s.Commit())
+				s.Close()
+				assertManagedRefusal(t, share(leaf, "bot-a"))
 			})
 
 			// The accepted residual: ONE's take-out deletes the bot, and its

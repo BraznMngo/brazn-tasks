@@ -72,6 +72,9 @@ func decideTeamsProjectDuplicate(e *managedEval) error {
 	if err := e.requireNoBot(e.projectID(), "a bot's project cannot be duplicated"); err != nil {
 		return err
 	}
+	if held, err := e.holdsAnotherBotsWork(e.projectID(), 0); err != nil || held {
+		return e.refuse("a project holding a bot's work cannot be duplicated")
+	}
 
 	body, err := e.requestBody()
 	if err != nil {
@@ -122,7 +125,10 @@ func decideTeamsProjectUpdate(e *managedEval) error {
 		return e.refuse("the Inbox, the Public root and Percy Feedback cannot be renamed")
 	}
 
-	return e.requireManagedParent(wanted)
+	if err := e.requireManagedParent(wanted); err != nil {
+		return err
+	}
+	return e.requireBotsBeneathTeamRoot(target, wanted)
 }
 
 // decideTeamsProjectDelete lets a team remove its own work and refuses to
