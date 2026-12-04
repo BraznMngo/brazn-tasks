@@ -454,7 +454,7 @@ func TestBRA914ConsumerSequenceAsOneSendsIt(t *testing.T) {
 	for _, edition := range []string{entitlement.EditionTeams, entitlement.EditionCollaboration} {
 		t.Run(edition, func(t *testing.T) {
 			org := newBRA914OrgEnv(t, edition)
-			runBRA914Flow(t, org.bra914Env, org.teamRoot)
+			runBRA914Flow(t, org.bra914Env, org.discoverRoot(t))
 		})
 	}
 }

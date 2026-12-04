@@ -34,6 +34,7 @@ package webtests
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -100,6 +101,35 @@ func newBRA914OrgEnv(t *testing.T, edition string) *bra914OrgEnv {
 	}
 }
 
+// discoverRoot finds the root "Agents" belongs under the way the dev reports
+// ONE will (second-hand, 5 Dec): the user's GET /api/v2/projects item with
+// role "team-root" and no parent. It asserts there is exactly one and that it
+// is the root provisioning made, so the consumer test cannot silently pick
+// the Public root or a stray project.
+func (org *bra914OrgEnv) discoverRoot(t *testing.T) int64 {
+	t.Helper()
+
+	rec := org.request(http.MethodGet, "/api/v2/projects?per_page=500", "", &testuser1)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var list struct {
+		Items []struct {
+			ID       int64  `json:"id"`
+			ParentID int64  `json:"parent_project_id"`
+			Role     string `json:"role"`
+		} `json:"items"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
+	var roots []int64
+	for _, p := range list.Items {
+		if p.Role == "team-root" && p.ParentID == 0 {
+			roots = append(roots, p.ID)
+		}
+	}
+	require.Equal(t, []int64{org.teamRoot}, roots,
+		"exactly the provisioned root must answer role team-root with no parent: %s", rec.Body.String())
+	return roots[0]
+}
+
 // joinTeam makes testuser6 a member of testuser1's provisioned team the way
 // the commercial service does when an invitation is accepted.
 func (org *bra914OrgEnv) joinTeam() {
@@ -115,9 +145,10 @@ func (org *bra914OrgEnv) joinTeam() {
 // With these scopes every 403 below is the project permission and nothing
 // else. A user may choose any valid scope for their bot's token.
 var bra914WideScopes = models.APIPermissions{
-	"projects":       {"read_one", "read_all", "update"},
-	"tasks":          {"read_one", "read_all", "update"},
-	"tasks_comments": {"read_all", "create"},
+	"projects":             {"read_one", "read_all", "update"},
+	"tasks":                {"read_one", "read_all", "update"},
+	"tasks_comments":       {"read_all", "create"},
+	"projects_views_tasks": {"read_all"},
 }
 
 // bra914Agent is one bot at work: its owner, its token, its sub-project under
@@ -428,7 +459,7 @@ func bra914OneOwnerCases() []bra914Isolation {
 				a.patch(&testuser1, fmt.Sprintf("/api/v2/tasks/%d", a.agent("bravo").task),
 					fmt.Sprintf(`{"project_id":%d}`, a.agent("alpha").project))
 			},
-			control: controlMoveWithinBravo,
+			control: controlOrdinaryMove("v2"),
 		},
 		{
 			name: "move bravo's task into alpha's sub-project (v1 update)",
@@ -437,7 +468,7 @@ func bra914OneOwnerCases() []bra914Isolation {
 				a.request(http.MethodPost, fmt.Sprintf("/api/v1/tasks/%d", bravo.task),
 					fmt.Sprintf(`{"id":%d,"title":"bravo-secret","project_id":%d}`, bravo.task, a.agent("alpha").project), &testuser1)
 			},
-			control: controlMoveWithinBravo,
+			control: controlOrdinaryMove("v1"),
 		},
 		{
 			name: "move bravo's task into alpha's sub-project (v2 bulk)",
@@ -446,7 +477,7 @@ func bra914OneOwnerCases() []bra914Isolation {
 					fmt.Sprintf(`{"task_ids":[%d],"fields":["project_id"],"values":{"project_id":%d}}`,
 						a.agent("bravo").task, a.agent("alpha").project), &testuser1)
 			},
-			control: controlMoveWithinBravo,
+			control: controlOrdinaryMove("bulk"),
 		},
 		{
 			name: "bot alpha moves its own task into bravo's sub-project with its token",
@@ -469,9 +500,77 @@ func bra914OneOwnerCases() []bra914Isolation {
 					fmt.Sprintf(`{"parent_project_id":%d}`, a.agent("alpha").project), &testuser1)
 			},
 			control: func(t *testing.T, a *bra914Agents) {
-				rec := a.request(http.MethodPost, fmt.Sprintf("/api/v2/projects/%d/duplicate", a.agent("alpha").project),
+				// The control duplicates ORDINARY work: the dev's step 1
+				// refuses duplicating any bot's project, alpha's own included.
+				rec := a.request(http.MethodPost, fmt.Sprintf("/api/v2/projects/%d/duplicate", a.neutral),
+					fmt.Sprintf(`{"parent_project_id":%d}`, a.teamRoot), &testuser1)
+				require.Equal(t, http.StatusCreated, rec.Code, "control: duplicating an ordinary project works: %s", rec.Body.String())
+			},
+		},
+		{
+			// The copy lands on a legal parent, so only a rule about the
+			// SOURCE stops it; the copy is then handed to alpha.
+			name: "duplicate bravo's sub-project into Agents, then give the copy to alpha",
+			attempt: func(t *testing.T, a *bra914Agents) {
+				rec := a.request(http.MethodPost, fmt.Sprintf("/api/v2/projects/%d/duplicate", a.agent("bravo").project),
 					fmt.Sprintf(`{"parent_project_id":%d}`, a.agents), &testuser1)
-				require.Equal(t, http.StatusCreated, rec.Code, "control: duplicating alpha's own sub-project works: %s", rec.Body.String())
+				if rec.Code != http.StatusCreated {
+					return
+				}
+				var dup struct {
+					Project struct {
+						ID int64 `json:"id"`
+					} `json:"duplicated_project"`
+					ID int64 `json:"id"`
+				}
+				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &dup), rec.Body.String())
+				copyID := dup.Project.ID
+				if copyID == 0 {
+					copyID = dup.ID
+				}
+				require.NotZero(t, copyID, "could not read the copy's id: %s", rec.Body.String())
+				shareWith(a, &testuser1, copyID, a.agent("alpha").bot)
+			},
+			control: func(t *testing.T, a *bra914Agents) {
+				rec := a.request(http.MethodPost, fmt.Sprintf("/api/v2/projects/%d/duplicate", a.neutral),
+					fmt.Sprintf(`{"parent_project_id":%d}`, a.agents), &testuser1)
+				require.Equal(t, http.StatusCreated, rec.Code, "control: duplicating ordinary work into Agents works: %s", rec.Body.String())
+			},
+		},
+		{
+			name: "move bravo's task into alpha's sub-project (v1 bulk)",
+			attempt: func(_ *testing.T, a *bra914Agents) {
+				a.request(http.MethodPost, "/api/v1/tasks/bulk",
+					fmt.Sprintf(`{"task_ids":[%d],"fields":["project_id"],"values":{"project_id":%d}}`,
+						a.agent("bravo").task, a.agent("alpha").project), &testuser1)
+			},
+			control: controlOrdinaryMove("v1bulk"),
+		},
+		{
+			// A kanban bucket move takes a task from any project the caller
+			// can write (models.TaskBucket.CanUpdate) and does not change its
+			// project, so it is a path that is not a "move" to the task-move
+			// rule at all.
+			name: "put bravo's task into a bucket of alpha's kanban view",
+			attempt: func(t *testing.T, a *bra914Agents) {
+				alpha := a.agent("alpha")
+				view, bucket := a.bra914Kanban(t, alpha.project)
+				a.request(http.MethodPut, fmt.Sprintf("/api/v2/projects/%d/views/%d/buckets/%d/tasks", alpha.project, view, bucket),
+					fmt.Sprintf(`{"task_id":%d}`, a.agent("bravo").task), &testuser1)
+				rec := a.call(http.MethodGet, fmt.Sprintf("/api/v2/projects/%d/views/%d/tasks", alpha.project, view), "", alpha.token, "")
+				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+				assert.NotContains(t, strings.ToLower(rec.Body.String()), "bravo",
+					"alpha's kanban view must not show bravo's task: %s", rec.Body.String())
+			},
+			control: func(t *testing.T, a *bra914Agents) {
+				alpha := a.agent("alpha")
+				view, bucket := a.bra914Kanban(t, alpha.project)
+				rec := a.request(http.MethodPut, fmt.Sprintf("/api/v2/projects/%d/views/%d/buckets/%d/tasks", alpha.project, view, bucket),
+					fmt.Sprintf(`{"task_id":%d}`, alpha.task), &testuser1)
+				require.Lessf(t, rec.Code, http.StatusBadRequest, "control: alpha's own task goes into its bucket: %s", rec.Body.String())
+				rec = a.call(http.MethodGet, fmt.Sprintf("/api/v2/projects/%d/views/%d/tasks", alpha.project, view), "", alpha.token, "")
+				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+				assert.Contains(t, rec.Body.String(), "alpha-secret", "control: alpha's kanban view lists its own task")
 			},
 		},
 		{
@@ -508,17 +607,69 @@ func bra914OneOwnerCases() []bra914Isolation {
 	}
 }
 
-// controlMoveWithinBravo: the same task move works inside bravo's own
-// subtree, and bravo still reads the task afterwards.
-func controlMoveWithinBravo(t *testing.T, a *bra914Agents) {
+// controlOrdinaryMove: the same move route works for ordinary work - the
+// neutral team task moves to a second ordinary project under the Team root -
+// so a refusal of the bot case is about the bot, not a dead route. (A move
+// INTO a bot's project is not used as the control: the dev's step 1 refuses
+// every such move, so there is no legitimate one to compare against.)
+func controlOrdinaryMove(route string) func(t *testing.T, a *bra914Agents) {
+	return func(t *testing.T, a *bra914Agents) {
+		t.Helper()
+
+		second := a.newProject(&testuser1, "Delivery two", a.teamRoot)
+		var code int
+		switch route {
+		case "v2":
+			code = a.patch(&testuser1, fmt.Sprintf("/api/v2/tasks/%d", a.neutralTask), fmt.Sprintf(`{"project_id":%d}`, second))
+		case "v1":
+			code = a.request(http.MethodPost, fmt.Sprintf("/api/v1/tasks/%d", a.neutralTask),
+				fmt.Sprintf(`{"id":%d,"title":"delivery-work","project_id":%d}`, a.neutralTask, second), &testuser1).Code
+		case "v1bulk":
+			code = a.request(http.MethodPost, "/api/v1/tasks/bulk",
+				fmt.Sprintf(`{"task_ids":[%d],"fields":["project_id"],"values":{"project_id":%d}}`, a.neutralTask, second), &testuser1).Code
+		case "bulk":
+			code = a.request(http.MethodPut, "/api/v2/tasks/bulk",
+				fmt.Sprintf(`{"task_ids":[%d],"fields":["project_id"],"values":{"project_id":%d}}`, a.neutralTask, second), &testuser1).Code
+		default:
+			t.Fatalf("unknown route %q", route)
+		}
+		require.Equalf(t, http.StatusOK, code, "control: the %s move route moves ordinary work", route)
+		require.True(t, bra914Exists(t, "tasks", "id = ? AND project_id = ?", a.neutralTask, second),
+			"control: the ordinary task must have moved")
+	}
+}
+
+// bra914Kanban returns a project's kanban view and its first bucket, read as
+// the owner.
+func (a *bra914Agents) bra914Kanban(t *testing.T, project int64) (view, bucket int64) {
 	t.Helper()
 
-	bravo := a.agent("bravo")
-	child := a.newProject(&testuser1, "bravo child", bravo.project)
-	code := a.patch(&testuser1, fmt.Sprintf("/api/v2/tasks/%d", bravo.task), fmt.Sprintf(`{"project_id":%d}`, child))
-	require.Equal(t, http.StatusOK, code, "control: moving bravo's task inside bravo's subtree works")
-	rec := a.call(http.MethodGet, fmt.Sprintf("/api/v2/tasks/%d", bravo.task), "", bravo.token, "")
-	require.Equal(t, http.StatusOK, rec.Code, "control: bravo still reads its moved task: %s", rec.Body.String())
+	rec := a.request(http.MethodGet, fmt.Sprintf("/api/v2/projects/%d/views", project), "", &testuser1)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var views struct {
+		Items []struct {
+			ID       int64  `json:"id"`
+			ViewKind string `json:"view_kind"`
+		} `json:"items"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &views))
+	for _, v := range views.Items {
+		if v.ViewKind == "kanban" {
+			view = v.ID
+		}
+	}
+	require.NotZero(t, view, "project %d must have a kanban view: %s", project, rec.Body.String())
+
+	rec = a.request(http.MethodGet, fmt.Sprintf("/api/v2/projects/%d/views/%d/buckets", project, view), "", &testuser1)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var buckets struct {
+		Items []struct {
+			ID int64 `json:"id"`
+		} `json:"items"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &buckets))
+	require.NotEmpty(t, buckets.Items, "the kanban view must have a bucket: %s", rec.Body.String())
+	return view, buckets.Items[0].ID
 }
 
 // TestBRA914BotsOfOneOwnerStayIsolated is decision 1's "ensure isolation
@@ -540,6 +691,23 @@ func controlMoveWithinBravo(t *testing.T, a *bra914Agents) {
 // refuses guarded routes), the relation (upstream filters related tasks by
 // accessible projects) and the assignment (upstream requires project access)
 // pass there and pin what already holds.
+//
+// MUTATION CLAIM against the dev step 1 (fbae44484), each observed by deleting
+// one guard and re-running:
+//   - the no-children check in requireOwnBotOnSubProject: both "Agents" share
+//     cases and the folder-then-share case fail;
+//   - the other-bot check (botSharesOn) there: the sibling-share case fails;
+//   - requireNoBot in requireManagedParent: both nest cases and the
+//     new-project-under-alpha case fail;
+//   - requireNoBot in decideTeamsTaskMove: all four task-move cases fail;
+//   - requireNoBot in decideTeamsProjectDuplicate: the duplicate-into-Agents
+//     case fails (duplicate-under-alpha does NOT: requireManagedParent also
+//     refuses it).
+//
+// The kanban case is not tied to any managed guard (no bot rule reads the
+// bucket route, which is classified ordinary); it passes because the view's
+// task list does not show the foreign task - inferred to be upstream's
+// listing filtering by the view's project, not traced line by line.
 func TestBRA914BotsOfOneOwnerStayIsolated(t *testing.T) {
 	for _, edition := range []string{entitlement.EditionTeams, entitlement.EditionCollaboration} {
 		t.Run(edition, func(t *testing.T) {
@@ -562,7 +730,10 @@ func TestBRA914BotsOfOneOwnerStayIsolated(t *testing.T) {
 // access to everything beneath the Team root through that team. Each has a
 // bot on its own sub-project under the shared "Agents" folder.
 //
-// MUTATION CLAIM: as TestBRA914BotsOfOneOwnerStayIsolated. The team grant is
+// MUTATION CLAIM: as TestBRA914BotsOfOneOwnerStayIsolated; against fbae44484
+// the other-bot check fails both sibling-share cases, the no-children check
+// the "Agents" case, requireNoBot in requireManagedParent the nest case and
+// in decideTeamsTaskMove the move case (all observed). The team grant is
 // what makes these sharper: testuser6 administers alpha's sub-project without
 // owning it, so a rule that checks only "is the bot the actor's own" lets
 // testuser6 hand alpha's work to charlie.
@@ -615,10 +786,9 @@ func TestBRA914BotsOfTwoOwnersStayIsolated(t *testing.T) {
 					fmt.Sprintf(`{"project_id":%d}`, a.agent("charlie").project))
 			},
 			control: func(t *testing.T, a *bra914Agents) {
-				charlie := a.agent("charlie")
-				child := a.newProject(&testuser6, "charlie child", charlie.project)
-				code := a.patch(&testuser6, fmt.Sprintf("/api/v2/tasks/%d", charlie.task), fmt.Sprintf(`{"project_id":%d}`, child))
-				require.Equal(t, http.StatusOK, code, "control: moving charlie's task inside charlie's subtree works")
+				second := a.newProject(&testuser1, "Delivery two", a.teamRoot)
+				code := a.patch(&testuser6, fmt.Sprintf("/api/v2/tasks/%d", a.neutralTask), fmt.Sprintf(`{"project_id":%d}`, second))
+				require.Equal(t, http.StatusOK, code, "control: the colleague moves ordinary team work")
 			},
 		},
 	}
@@ -658,6 +828,8 @@ func TestBRA914BotsOfTwoOwnersStayIsolated(t *testing.T) {
 // in decideAccessRevoke makes the Team-root case fail on both editions. The
 // non-owner refusals come from upstream's permission check (the recipient
 // holds read access only) and do not depend on the managed rule.
+// Against fbae44484, removing the Collaboration access-revoke registration in
+// managed_rules_core.go fails all four Collaboration owner cases (observed).
 func TestBRA914CollaborationOwnerUnsharesLikeTeams(t *testing.T) {
 	for _, edition := range []string{entitlement.EditionTeams, entitlement.EditionCollaboration} {
 		t.Run(edition, func(t *testing.T) {
