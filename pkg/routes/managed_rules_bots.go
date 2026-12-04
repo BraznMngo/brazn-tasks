@@ -20,6 +20,8 @@ import (
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/brazn/entitlement"
 	"code.vikunja.io/api/pkg/user"
+
+	"xorm.io/builder"
 )
 
 // The bot exception (BRA-914, reopened 2026-12-03). Bots and API tokens stay
@@ -66,23 +68,38 @@ func decideBotToken(e *managedEval) error {
 }
 
 // requireOwnBotOnSubProject admits a share to the acting user's own bot on a
-// sub-project. The caller has already established that the project sits under
-// a Team or Public root.
+// sub-project of a Team root - never beneath the Public root, where the
+// anonymous internet may hold a link.
 //
-// BOTS ARE KEPT APART BY KEEPING EVERY BOT SHARE ON A LEAF THAT NO OTHER BOT
-// HOLDS. A share reaches every descendant of its project, so a share on a
-// protected root, or on any project with children (an "Agents" parent), would
-// hand the bot other bots' sub-projects. requireManagedParent keeps the leaf a
-// leaf afterwards: nothing may be created, duplicated or moved beneath a
-// project a bot holds. Work crosses between bots no other way either: a task
-// enters a bot's project only by being created there (decideTeamsTaskMove),
-// and a bot's project is never duplicated (decideTeamsProjectDuplicate), so
-// a bot-free copy of it cannot be handed to another bot.
+// WHAT IS GUARANTEED: a bot can read only the project it is given and the work
+// in it, and that project holds no other bot's work. Three rules make that so.
+// A share reaches every descendant of its project, so a bot share must sit on
+// a leaf, and requireManagedParent keeps it one: nothing may be created,
+// duplicated or moved beneath a project a bot holds. Only one bot may hold a
+// project. And no share may hand a bot a project holding another bot's work
+// (holdsAnotherBotsWork), which is the one check that sees work wherever it
+// came from - a task moved out of another bot's project, or that bot's own
+// project after its share was removed. Moves into a bot's project and copies
+// of one are refused as well (decideTeamsTaskMove,
+// decideTeamsProjectDuplicate), so work cannot arrive after the share either.
+//
+// What it does not guarantee: once a bot is deleted its comments, assignments
+// and uploads go with it, and its project may be handed to another bot, which
+// then reads whatever the first bot wrote into task titles and descriptions.
+// That residual is accepted (product owner note, 5 December). A bot receives
+// no notifications at all: user.User.ShouldNotify refuses every bot.
 func (e *managedEval) requireOwnBotOnSubProject(bot *user.User) error {
 	if err := e.requireOwnBot(bot); err != nil {
 		return err
 	}
 	projectID := e.projectID()
+	root, err := models.ProtectedRootOf(e.s, projectID)
+	if err != nil {
+		return e.refuse("the target project could not be resolved")
+	}
+	if root == nil || root.Kind != models.ProtectedKindTeamRoot {
+		return e.refuse("a bot may only be given work beneath a Team root")
+	}
 	protected, err := models.GetProtectedEntityForProject(e.s, projectID)
 	if err != nil {
 		return e.refuse("the target project could not be resolved")
@@ -104,7 +121,40 @@ func (e *managedEval) requireOwnBotOnSubProject(bot *user.User) error {
 	if others > 0 {
 		return e.refuse("the project is already given to another bot")
 	}
+	foreign, err := e.holdsAnotherBotsWork(projectID, bot.ID)
+	if err != nil {
+		return e.refuse("the target project's work could not be read")
+	}
+	if foreign {
+		return e.refuse("the project holds another bot's work")
+	}
 	return nil
+}
+
+// holdsAnotherBotsWork reports whether a project holds work of any bot other
+// than botID: a task it created or is assigned, or a comment, attachment or
+// label it made. Reactions and time entries are not counted.
+func (e *managedEval) holdsAnotherBotsWork(projectID, botID int64) (bool, error) {
+	otherBots := builder.Select("id").From("users").
+		Where(builder.And(builder.Gt{"bot_owner_id": 0}, builder.Neq{"id": botID}))
+	tasksHere := builder.Select("id").From("tasks").Where(builder.Eq{"project_id": projectID})
+	for _, q := range []struct {
+		table string
+		cond  builder.Cond
+	}{
+		{"tasks", builder.Eq{"project_id": projectID}.And(builder.In("created_by_id", otherBots))},
+		{"task_assignees", builder.In("task_id", tasksHere).And(builder.In("user_id", otherBots))},
+		{"task_comments", builder.In("task_id", tasksHere).And(builder.In("author_id", otherBots))},
+		{"task_attachments", builder.In("task_id", tasksHere).And(builder.In("created_by_id", otherBots))},
+		{"label_tasks", builder.In("task_id", tasksHere).And(builder.In("label_id",
+			builder.Select("id").From("labels").Where(builder.In("created_by_id", otherBots))))},
+	} {
+		found, err := e.s.Table(q.table).Where(q.cond).Exist()
+		if err != nil || found {
+			return found, err
+		}
+	}
+	return false, nil
 }
 
 // requireNoBot refuses, for `reason`, when any bot holds the project.

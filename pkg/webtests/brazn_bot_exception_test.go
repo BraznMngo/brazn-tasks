@@ -543,3 +543,185 @@ func TestCollaborationOwnersRemoveOrdinaryShares(t *testing.T) {
 	assertManagedRefusal(t, env.request(http.MethodDelete,
 		fmt.Sprintf("/api/v2/projects/%d/teams/%d", teamRoot, teamsFixtureTeamID), "", &testuser1))
 }
+
+// TestBotWorkNeverReachesAnotherBot is the re-review's B1 and N2 (5 December).
+// Work leaves a bot's reach in two ordinary ways - its task is taken out of the
+// bot's project, or the bot's share on the project is removed - and a share
+// must not then hand that work to another bot. Mutation claims: dropping the
+// holdsAnotherBotsWork call in requireOwnBotOnSubProject lets both of the
+// re-review's paths through and every per-kind case; dropping one entry of its
+// list lets that kind's case through; dropping the Team-root check lets "a
+// leaf beneath the Public root" through.
+func TestBotWorkNeverReachesAnotherBot(t *testing.T) {
+	for _, edition := range []string{entitlement.EditionTeams, entitlement.EditionCollaboration} {
+		t.Run(edition, func(t *testing.T) {
+			env, teamRoot := newBotExceptionEnv(t, edition)
+			as := func(method, path, body string) *httptest.ResponseRecorder {
+				return env.request(method, path, body, &testuser1)
+			}
+			share := func(project int64, username string) *httptest.ResponseRecorder {
+				return as(http.MethodPost, fmt.Sprintf("/api/v2/projects/%d/users", project),
+					fmt.Sprintf(`{"username":%q,"permission":1}`, username))
+			}
+			newTask := func(project int64) int64 {
+				return createdID(t, as(http.MethodPost, fmt.Sprintf("/api/v2/projects/%d/tasks", project), `{"title":"work"}`))
+			}
+
+			botA := createdID(t, as(http.MethodPost, "/api/v2/user/bots", `{"username":"bot-a","name":"A"}`))
+			botB := createdID(t, as(http.MethodPost, "/api/v2/user/bots", `{"username":"bot-b","name":"B"}`))
+			agents := env.newProject(&testuser1, "Agents", teamRoot)
+			subA := env.newProject(&testuser1, "A (a)", agents)
+			subB := env.newProject(&testuser1, "B (b)", agents)
+			createdID(t, share(subA, "bot-a"))
+			createdID(t, share(subB, "bot-b"))
+			tokenA, tokenB := mintBotToken(t, env, botA), mintBotToken(t, env, botB)
+
+			// B's work, made the way ONE makes it: assigned to B, commented by B.
+			taskB := newTask(subB)
+			rec := as(http.MethodPost, fmt.Sprintf("/api/v2/tasks/%d/assignees", taskB), fmt.Sprintf(`{"user_id":%d}`, botB))
+			require.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
+			rec = humaRequest(t, env.e, http.MethodPost, fmt.Sprintf("/api/v2/tasks/%d/comments", taskB),
+				`{"comment":"B's findings"}`, tokenB, "")
+			require.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
+
+			t.Run("taken out of B's project, then shared with A", func(t *testing.T) {
+				leaf := env.newProject(&testuser1, "Handed on", agents)
+				rec := humaRequest(t, env.e, http.MethodPatch, fmt.Sprintf("/api/v2/tasks/%d", taskB),
+					fmt.Sprintf(`{"project_id":%d}`, leaf), env.tokenFor(&testuser1), "application/merge-patch+json")
+				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+				assertManagedRefusal(t, share(leaf, "bot-a"))
+				rec = humaRequest(t, env.e, http.MethodGet, fmt.Sprintf("/api/v2/tasks/%d", taskB), "", tokenA, "")
+				assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+			})
+
+			t.Run("B's project unshared, then shared with A", func(t *testing.T) {
+				reused := env.newProject(&testuser1, "B again (b)", agents)
+				createdID(t, share(reused, "bot-b"))
+				task := newTask(reused)
+				rec := as(http.MethodPost, fmt.Sprintf("/api/v2/tasks/%d/assignees", task), fmt.Sprintf(`{"user_id":%d}`, botB))
+				require.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
+				rec = as(http.MethodDelete, fmt.Sprintf("/api/v2/projects/%d/users/bot-b", reused), "")
+				require.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
+				assertManagedRefusal(t, share(reused, "bot-a"))
+
+				t.Run("control: B may have its own project back", func(t *testing.T) {
+					rec := share(reused, "bot-b")
+					assert.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
+				})
+			})
+
+			// One leaf per kind of work, each holding nothing else of B's, so
+			// each entry of holdsAnotherBotsWork is the only thing refusing.
+			bLabel := &models.Label{Title: "B's label", CreatedByID: botB}
+			for _, c := range []struct {
+				name string
+				mark func(task int64)
+			}{
+				{"a task B created", func(task int64) {
+					s := db.NewSession()
+					defer s.Close()
+					_, err := s.ID(task).Cols("created_by_id").Update(&models.Task{CreatedByID: botB})
+					require.NoError(t, err)
+					require.NoError(t, s.Commit())
+				}},
+				{"a task assigned to B", func(task int64) {
+					s := db.NewSession()
+					defer s.Close()
+					_, err := s.Insert(&models.TaskAssginee{TaskID: task, UserID: botB})
+					require.NoError(t, err)
+					require.NoError(t, s.Commit())
+				}},
+				{"a comment B wrote", func(task int64) {
+					s := db.NewSession()
+					defer s.Close()
+					_, err := s.Insert(&models.TaskComment{TaskID: task, AuthorID: botB, Comment: "B"})
+					require.NoError(t, err)
+					require.NoError(t, s.Commit())
+				}},
+				{"an attachment B uploaded", func(task int64) {
+					s := db.NewSession()
+					defer s.Close()
+					_, err := s.Insert(&models.TaskAttachment{TaskID: task, CreatedByID: botB})
+					require.NoError(t, err)
+					require.NoError(t, s.Commit())
+				}},
+				{"a label B made", func(task int64) {
+					s := db.NewSession()
+					defer s.Close()
+					if bLabel.ID == 0 {
+						_, err := s.Insert(bLabel)
+						require.NoError(t, err)
+					}
+					_, err := s.Insert(&models.LabelTask{TaskID: task, LabelID: bLabel.ID})
+					require.NoError(t, err)
+					require.NoError(t, s.Commit())
+				}},
+			} {
+				t.Run("a leaf holding "+c.name, func(t *testing.T) {
+					leaf := env.newProject(&testuser1, c.name, agents)
+					c.mark(newTask(leaf))
+					assertManagedRefusal(t, share(leaf, "bot-a"))
+				})
+			}
+
+			t.Run("a leaf beneath the Public root", func(t *testing.T) {
+				public := env.newProject(&testuser1, "Public", 0)
+				env.protect(models.ProtectedKindPublicRoot, public, 0)
+				assertManagedRefusal(t, share(env.newProject(&testuser1, "Out in the open", public), "bot-a"))
+			})
+
+			// The accepted residual: ONE's take-out deletes the bot, and its
+			// comments and assignments go with it.
+			t.Run("control: once B is deleted, its old project may go to A", func(t *testing.T) {
+				task := newTask(subB)
+				rec := as(http.MethodPost, fmt.Sprintf("/api/v2/tasks/%d/assignees", task), fmt.Sprintf(`{"user_id":%d}`, botB))
+				require.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
+				rec = humaRequest(t, env.e, http.MethodPost, fmt.Sprintf("/api/v2/tasks/%d/comments", task),
+					`{"comment":"B's last words"}`, tokenB, "")
+				require.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
+				rec = as(http.MethodDelete, fmt.Sprintf("/api/v2/user/bots/%d", botB), "")
+				require.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
+				rec = share(subB, "bot-a")
+				assert.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
+			})
+		})
+	}
+}
+
+// TestBotsReceiveNoNotifications pins the reverse direction of B1. Assigning a
+// bot subscribes it to the task, and neither unsharing nor moving the task
+// removes that subscription, while the comment listener notifies subscribers
+// without asking whether they can still read the task. What stops a bot hearing
+// about a task it has lost is upstream's user.User.ShouldNotify, which refuses
+// every bot before notifications.Notify stores or mails anything. The webtests
+// fake Notify ahead of that call, so this asserts the two pieces the real path
+// uses: the subscriber the listener would iterate, as it loads it, and that
+// subscriber's ShouldNotify. Mutation claim: deleting the IsBot branch of
+// ShouldNotify fails the last assertion.
+func TestBotsReceiveNoNotifications(t *testing.T) {
+	env, teamRoot := newBotExceptionEnv(t, entitlement.EditionTeams)
+	bot := createdID(t, env.request(http.MethodPost, "/api/v2/user/bots", `{"username":"bot-a","name":"A"}`, &testuser1))
+	sub := env.newProject(&testuser1, "A (a)", teamRoot)
+	createdID(t, env.request(http.MethodPost, fmt.Sprintf("/api/v2/projects/%d/users", sub),
+		`{"username":"bot-a","permission":1}`, &testuser1))
+	task := createdID(t, env.request(http.MethodPost, fmt.Sprintf("/api/v2/projects/%d/tasks", sub), `{"title":"work"}`, &testuser1))
+	rec := env.request(http.MethodPost, fmt.Sprintf("/api/v2/tasks/%d/assignees", task), fmt.Sprintf(`{"user_id":%d}`, bot), &testuser1)
+	require.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
+	rec = env.request(http.MethodDelete, fmt.Sprintf("/api/v2/projects/%d/users/bot-a", sub), "", &testuser1)
+	require.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
+
+	s := db.NewSession()
+	defer s.Close()
+	subscribers, err := models.GetSubscriptionsForEntity(s, models.SubscriptionEntityTask, task)
+	require.NoError(t, err)
+	var botSubscriber *user.User
+	for _, subscriber := range subscribers {
+		if subscriber.UserID == bot {
+			botSubscriber = subscriber.User
+		}
+	}
+	require.NotNil(t, botSubscriber, "the bot is no longer subscribed, so this test no longer reaches the guard")
+	should, err := botSubscriber.ShouldNotify(s)
+	require.NoError(t, err)
+	assert.False(t, should, "a bot that lost the task would be notified of its comments")
+}
