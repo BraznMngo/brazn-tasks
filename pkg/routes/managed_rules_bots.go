@@ -17,6 +17,9 @@
 package routes
 
 import (
+	"strconv"
+
+	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/brazn/entitlement"
 	"code.vikunja.io/api/pkg/user"
@@ -47,6 +50,10 @@ func init() {
 		})
 		registerEditionRule(ruleBotToken, edition, decideBotToken)
 	}
+
+	// Attaching a label is ordinary task work, so this is decided before any
+	// entitlement is read and refuses only the one case it exists for.
+	registerPreflightRule(ruleLabelAttach, decideLabelAttach)
 }
 
 // decideBotToken admits a token only for a bot the acting user owns. A token
@@ -79,8 +86,9 @@ func decideBotToken(e *managedEval) error {
 // project. And no share may hand a bot a project holding another bot's work
 // (holdsAnotherBotsWork), which is the one check that sees work wherever it
 // came from - a task moved out of another bot's project, or that bot's own
-// project after its share was removed. Moves into a bot's project are refused
-// (decideTeamsTaskMove), so work cannot arrive after the share either; a
+// project after its share was removed. Work cannot arrive after the share
+// either: moves into a bot's project are refused (decideTeamsTaskMove), and so
+// is putting a label another bot made on its tasks (decideLabelAttach). A
 // project holding a bot's work is never duplicated
 // (decideTeamsProjectDuplicate); and a project with a bot share beneath it
 // moves only beneath a Team root (requireBotsBeneathTeamRoot).
@@ -91,9 +99,12 @@ func decideBotToken(e *managedEval) error {
 // first bot wrote into task titles and descriptions - accepted (product owner
 // note, 5 December). The same holds, while the bot still exists, for a task
 // the bot was never assigned: what it typed into that task carries no mark of
-// it, so the task can leave its project and go to another bot. A bot receives
-// no notifications at all: upstream's user.User.ShouldNotify refuses every
-// bot, and this guarantee rests on that line.
+// it, so the task can leave its project and go to another bot. Two shares of
+// one project to two different bots made at the same moment can both pass the
+// one-bot check, because the gate reads the shares in its own session before
+// either handler writes. A bot receives no notifications at all: upstream's
+// user.User.ShouldNotify refuses every bot, and this guarantee rests on that
+// line.
 func (e *managedEval) requireOwnBotOnSubProject(bot *user.User) error {
 	if err := e.requireOwnBot(bot); err != nil {
 		return err
@@ -138,8 +149,10 @@ func (e *managedEval) requireOwnBotOnSubProject(bot *user.User) error {
 }
 
 // holdsAnotherBotsWork reports whether a project holds work of any bot other
-// than botID (0: of any bot): a task it created or is assigned, or a comment,
-// attachment or label it made. Reactions and time entries are not counted.
+// than botID (0: of any bot) - anything a bot made that the project shows: a
+// task it created or is assigned, its comments, attachments, labels,
+// reactions, relations, reminders, time entries and kanban buckets. What is
+// left out is private to the bot: favourites, unread marks, saved filters.
 //
 // A SUBSCRIPTION COUNTS AS WORK because it is the one mark that outlives the
 // ways attribution is otherwise lost. Assigning a bot subscribes it to the
@@ -165,6 +178,18 @@ func (e *managedEval) holdsAnotherBotsWork(projectID, botID int64) (bool, error)
 			And(builder.In("entity_id", tasksHere)).And(builder.In("user_id", otherBots))},
 		{"subscriptions", builder.Eq{"entity_type": int(models.SubscriptionEntityProject), "entity_id": projectID}.
 			And(builder.In("user_id", otherBots))},
+		{"reactions", builder.Eq{"entity_kind": int(models.ReactionKindTask)}.
+			And(builder.In("entity_id", tasksHere)).And(builder.In("user_id", otherBots))},
+		{"reactions", builder.Eq{"entity_kind": int(models.ReactionKindComment)}.
+			And(builder.In("entity_id", builder.Select("id").From("task_comments").Where(builder.In("task_id", tasksHere)))).
+			And(builder.In("user_id", otherBots))},
+		{"task_relations", builder.Or(builder.In("task_id", tasksHere), builder.In("other_task_id", tasksHere)).
+			And(builder.In("created_by_id", otherBots))},
+		{"task_reminders", builder.In("task_id", tasksHere).And(builder.In("created_by_id", otherBots))},
+		{"time_entries", builder.Or(builder.In("task_id", tasksHere), builder.Eq{"project_id": projectID}).
+			And(builder.In("user_id", otherBots))},
+		{"buckets", builder.In("project_view_id", builder.Select("id").From("project_views").Where(builder.Eq{"project_id": projectID})).
+			And(builder.In("created_by_id", otherBots))},
 	} {
 		found, err := e.s.Table(q.table).Where(q.cond).Exist()
 		if err != nil || found {
@@ -227,6 +252,63 @@ WHERE up.project_id IN (SELECT id FROM subtree) AND u.bot_owner_id > 0`, project
 	}
 	if root == nil || root.Kind != models.ProtectedKindTeamRoot {
 		return e.refuse("a bot's project may only sit beneath a Team root")
+	}
+	return nil
+}
+
+// decideLabelAttach refuses putting a label a bot made on a task in a project
+// another bot holds. No share rule sees that: the project was shared before the
+// label arrived. Every other label passes, entitlement or none. A label that
+// cannot be resolved is refused, since what it is cannot be checked.
+func decideLabelAttach(e *managedEval) error {
+	body, err := e.requestBody()
+	if err != nil {
+		return e.refuseUnreadableBody(err)
+	}
+	labelIDs := make([]int64, 0, len(body.Labels)+1)
+	if body.LabelID != nil {
+		labelIDs = append(labelIDs, *body.LabelID)
+	}
+	for _, l := range body.Labels {
+		labelIDs = append(labelIDs, l.ID)
+	}
+	if len(labelIDs) == 0 {
+		return nil
+	}
+
+	s := db.NewSession()
+	defer s.Close()
+	e.s = s
+
+	taskID, err := strconv.ParseInt(e.c.Param("projecttask"), 10, 64)
+	if err != nil {
+		return e.refuse("the request does not name its task")
+	}
+	task := &models.Task{}
+	has, err := s.Table("tasks").ID(taskID).Cols("project_id").Get(task)
+	if err != nil || !has {
+		return e.refuse("the task could not be resolved")
+	}
+	for _, labelID := range labelIDs {
+		label := &models.Label{}
+		has, err := s.Table("labels").ID(labelID).Cols("created_by_id").Get(label)
+		if err != nil || !has {
+			return e.refuse("the label could not be resolved")
+		}
+		madeByBot, err := s.Table("users").Where("id = ? AND bot_owner_id > 0", label.CreatedByID).Exist()
+		if err != nil {
+			return e.refuse("the label's maker could not be resolved")
+		}
+		if !madeByBot {
+			continue
+		}
+		others, err := e.botSharesOn(task.ProjectID, label.CreatedByID)
+		if err != nil {
+			return e.refuse("the task's project shares could not be read")
+		}
+		if others > 0 {
+			return e.refuse("a bot's label cannot go on a task another bot holds")
+		}
 	}
 	return nil
 }

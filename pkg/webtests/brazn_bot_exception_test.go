@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/models"
@@ -613,42 +614,50 @@ func TestBotWorkNeverReachesAnotherBot(t *testing.T) {
 				})
 			})
 
+			insert := func(bean interface{}) {
+				s := db.NewSession()
+				defer s.Close()
+				_, err := s.Insert(bean)
+				require.NoError(t, err)
+				require.NoError(t, s.Commit())
+			}
+
 			// One leaf per kind of work, each holding nothing else of B's, so
 			// each entry of holdsAnotherBotsWork is the only thing refusing.
 			bLabel := &models.Label{Title: "B's label", CreatedByID: botB}
 			for _, c := range []struct {
 				name string
-				mark func(task int64)
+				mark func(leaf, task int64)
 			}{
-				{"a task B created", func(task int64) {
+				{"a task B created", func(_, task int64) {
 					s := db.NewSession()
 					defer s.Close()
 					_, err := s.ID(task).Cols("created_by_id").Update(&models.Task{CreatedByID: botB})
 					require.NoError(t, err)
 					require.NoError(t, s.Commit())
 				}},
-				{"a task assigned to B", func(task int64) {
+				{"a task assigned to B", func(_, task int64) {
 					s := db.NewSession()
 					defer s.Close()
 					_, err := s.Insert(&models.TaskAssginee{TaskID: task, UserID: botB})
 					require.NoError(t, err)
 					require.NoError(t, s.Commit())
 				}},
-				{"a comment B wrote", func(task int64) {
+				{"a comment B wrote", func(_, task int64) {
 					s := db.NewSession()
 					defer s.Close()
 					_, err := s.Insert(&models.TaskComment{TaskID: task, AuthorID: botB, Comment: "B"})
 					require.NoError(t, err)
 					require.NoError(t, s.Commit())
 				}},
-				{"an attachment B uploaded", func(task int64) {
+				{"an attachment B uploaded", func(_, task int64) {
 					s := db.NewSession()
 					defer s.Close()
 					_, err := s.Insert(&models.TaskAttachment{TaskID: task, CreatedByID: botB})
 					require.NoError(t, err)
 					require.NoError(t, s.Commit())
 				}},
-				{"a label B made", func(task int64) {
+				{"a label B made", func(_, task int64) {
 					s := db.NewSession()
 					defer s.Close()
 					if bLabel.ID == 0 {
@@ -659,10 +668,37 @@ func TestBotWorkNeverReachesAnotherBot(t *testing.T) {
 					require.NoError(t, err)
 					require.NoError(t, s.Commit())
 				}},
+				{"a reaction B left on the task", func(_, task int64) {
+					insert(&models.Reaction{UserID: botB, EntityID: task, EntityKind: models.ReactionKindTask, Value: "B"})
+				}},
+				{"a reaction B left on a comment", func(_, task int64) {
+					comment := &models.TaskComment{TaskID: task, AuthorID: testuser1.ID, Comment: "mine"}
+					insert(comment)
+					insert(&models.Reaction{UserID: botB, EntityID: comment.ID, EntityKind: models.ReactionKindComment, Value: "B"})
+				}},
+				{"a relation B made", func(leaf, task int64) {
+					insert(&models.TaskRelation{TaskID: task, OtherTaskID: newTask(leaf),
+						RelationKind: models.RelationKindRelated, CreatedByID: botB})
+				}},
+				{"a reminder B set", func(_, task int64) {
+					insert(&models.TaskReminder{TaskID: task, Reminder: time.Now(), CreatedByID: botB})
+				}},
+				{"a time entry B logged", func(_, task int64) {
+					insert(&models.TimeEntry{UserID: botB, TaskID: task, StartTime: time.Now()})
+				}},
+				{"a kanban bucket B made", func(leaf, _ int64) {
+					s := db.NewSession()
+					view := &models.ProjectView{}
+					has, err := s.Where("project_id = ?", leaf).Get(view)
+					s.Close()
+					require.NoError(t, err)
+					require.True(t, has, "a new project has views")
+					insert(&models.Bucket{ProjectViewID: view.ID, Title: "B", CreatedByID: botB})
+				}},
 			} {
 				t.Run("a leaf holding "+c.name, func(t *testing.T) {
 					leaf := env.newProject(&testuser1, c.name, agents)
-					c.mark(newTask(leaf))
+					c.mark(leaf, newTask(leaf))
 					assertManagedRefusal(t, share(leaf, "bot-a"))
 				})
 			}
@@ -789,4 +825,66 @@ func TestBotsReceiveNoNotifications(t *testing.T) {
 	should, err := botSubscriber.ShouldNotify(s)
 	require.NoError(t, err)
 	assert.False(t, should, "a bot that lost the task would be notified of its comments")
+}
+
+// TestBotLabelStaysOffAnotherBotsTasks covers the one way a bot's work reaches
+// a project after that project was shared: the owner attaching a label the
+// other bot made, on any of the four label routes. Labels the owner made, and a
+// bot's label on its own bot's or an unshared task, attach as ever. Mutation
+// claim: dropping the refusal in decideLabelAttach lets all four through.
+func TestBotLabelStaysOffAnotherBotsTasks(t *testing.T) {
+	env, teamRoot := newBotExceptionEnv(t, entitlement.EditionTeams)
+	as := func(method, path, body string) *httptest.ResponseRecorder {
+		return env.request(method, path, body, &testuser1)
+	}
+	createdID(t, as(http.MethodPost, "/api/v2/user/bots", `{"username":"bot-a","name":"A"}`))
+	botB := createdID(t, as(http.MethodPost, "/api/v2/user/bots", `{"username":"bot-b","name":"B"}`))
+	subA := env.newProject(&testuser1, "A (a)", teamRoot)
+	subB := env.newProject(&testuser1, "B (b)", teamRoot)
+	loose := env.newProject(&testuser1, "Loose", teamRoot)
+	for project, bot := range map[int64]string{subA: "bot-a", subB: "bot-b"} {
+		createdID(t, as(http.MethodPost, fmt.Sprintf("/api/v2/projects/%d/users", project),
+			fmt.Sprintf(`{"username":%q,"permission":1}`, bot)))
+	}
+	newTask := func(project int64) int64 {
+		return createdID(t, as(http.MethodPost, fmt.Sprintf("/api/v2/projects/%d/tasks", project), `{"title":"work"}`))
+	}
+	taskA := newTask(subA)
+
+	s := db.NewSession()
+	bLabel := &models.Label{Title: "B's label", CreatedByID: botB}
+	ownLabel := &models.Label{Title: "my label", CreatedByID: testuser1.ID}
+	_, err := s.Insert(bLabel)
+	require.NoError(t, err)
+	_, err = s.Insert(ownLabel)
+	require.NoError(t, err)
+	require.NoError(t, s.Commit())
+	s.Close()
+
+	attached := countRows(t, "label_tasks")
+	for _, c := range []struct{ name, method, path, body string }{
+		{"v1", http.MethodPut, "/api/v1/tasks/%d/labels", `{"label_id":%d}`},
+		{"v1 bulk", http.MethodPost, "/api/v1/tasks/%d/labels/bulk", `{"labels":[{"id":%d}]}`},
+		{"v2", http.MethodPost, "/api/v2/tasks/%d/labels", `{"label_id":%d}`},
+		{"v2 bulk", http.MethodPut, "/api/v2/tasks/%d/labels/bulk", `{"labels":[{"id":%d}]}`},
+	} {
+		t.Run("B's label on A's task ("+c.name+")", func(t *testing.T) {
+			assertManagedRefusal(t, as(c.method, fmt.Sprintf(c.path, taskA), fmt.Sprintf(c.body, bLabel.ID)))
+		})
+	}
+	assert.Equal(t, attached, countRows(t, "label_tasks"), "a refused label was attached")
+
+	for _, c := range []struct {
+		name        string
+		task, label int64
+	}{
+		{"my label on A's task", taskA, ownLabel.ID},
+		{"B's label on B's task", newTask(subB), bLabel.ID},
+		{"B's label on an unshared task", newTask(loose), bLabel.ID},
+	} {
+		t.Run("control: "+c.name, func(t *testing.T) {
+			rec := as(http.MethodPost, fmt.Sprintf("/api/v2/tasks/%d/labels", c.task), fmt.Sprintf(`{"label_id":%d}`, c.label))
+			assert.Lessf(t, rec.Code, http.StatusBadRequest, "%s", rec.Body.String())
+		})
+	}
 }

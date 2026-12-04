@@ -204,12 +204,22 @@ func currentTaskProjectID(t *testing.T, e *echo.Echo, taskID int64) int64 {
 // fields it names, so its probe is shaped the way the real API is: a probe that
 // cheated by sending a flat project_id would pass even if the gate could not
 // read a bulk move at all.
+//
+// The label-attach rule (BRA-914) is the same kind of route: attaching an
+// ordinary label passes, so its probe names a label that does not exist, which
+// the gate cannot check and therefore refuses.
 func guardedProbe(route managedClassifiedRoute) string {
-	if route.Managed != "task-move" {
-		return "{}"
+	switch route.Managed {
+	case "task-move":
+		return taskBody(route, unreachableProjectID, "")
+	case "label-attach":
+		return fmt.Sprintf(`{"label_id":%d,"labels":[{"id":%d}]}`, unreachableLabelID, unreachableLabelID)
 	}
-	return taskBody(route, unreachableProjectID, "")
+	return "{}"
 }
+
+// unreachableLabelID names a label that does not exist.
+const unreachableLabelID = 9999
 
 // taskBody builds a task update body for either task route shape. A project of
 // 0 means "change no project", which is what an ordinary edit looks like.
