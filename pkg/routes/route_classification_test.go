@@ -27,6 +27,8 @@ import (
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/modules/keyvalue"
 	"code.vikunja.io/api/pkg/routes"
+
+	"github.com/labstack/echo/v5"
 )
 
 const classificationFileName = "route-classification.json"
@@ -77,6 +79,63 @@ func isValidClass(class string) bool {
 // route that no longer exists. This is the BRA-925 guardrail: an upstream
 // upgrade cannot add a mutating endpoint without someone classifying it.
 func TestMutatingRoutesAreClassified(t *testing.T) {
+	registered := registeredMutatingRoutes(t, nil)
+
+	file := readClassificationFile(t)
+
+	classified := make(map[string]bool, len(file.Routes))
+	for i, entry := range file.Routes {
+		key := entry.key()
+		if !isValidClass(entry.Class) {
+			t.Errorf("%s: entry %q has invalid class %q, must be protected-topology, access-expanding or ordinary",
+				classificationFileName, key, entry.Class)
+		}
+		if classified[key] {
+			t.Errorf("%s: duplicate entry %q", classificationFileName, key)
+		}
+		classified[key] = true
+
+		if i > 0 {
+			prev := file.Routes[i-1]
+			if entry.Path < prev.Path || (entry.Path == prev.Path && entry.Method < prev.Method) {
+				t.Errorf("%s: entry %q is out of order, keep the file sorted by path then method so parallel additions merge cleanly",
+					classificationFileName, key)
+			}
+		}
+	}
+
+	missing, stale := classificationGaps(registered, classified)
+
+	if len(missing) > 0 {
+		t.Errorf("%d mutating route(s) are registered in the source but have no entry in pkg/routes/%s:\n\n  %s\n\n"+
+			"Add each one to that file, classified as exactly one of:\n\n"+
+			"  protected-topology - creates, moves, renames or deletes a project or a team\n"+
+			"  access-expanding   - shares a project, invites or adds a member, grants a right,\n"+
+			"                       creates a link share, makes something public, or can move a\n"+
+			"                       task out of a private Inbox into a shared project\n"+
+			"  ordinary           - normal task work under stock Vikunja permissions\n\n"+
+			"If in doubt, pick the safer class (protected-topology or access-expanding), not ordinary.\n"+
+			"A protected-topology or access-expanding route must ALSO carry a \"managed\" rule, which\n"+
+			"TestGuardedRoutesCarryAManagedRule checks; classifying it here only records the decision.",
+			len(missing), classificationFileName, strings.Join(missing, "\n  "))
+	}
+
+	if len(stale) > 0 {
+		t.Errorf("%d stale entries in pkg/routes/%s do not match any registered mutating route\n"+
+			"(renamed or removed upstream?):\n\n  %s\n\n"+
+			"Remove or update them so the file stays an exact inventory of the mutating surface.",
+			len(stale), classificationFileName, strings.Join(stale, "\n  "))
+	}
+}
+
+// registeredMutatingRoutes derives every mutating route from RegisterRoutes -
+// the same call the server makes - keyed "METHOD /path". `extra`, when set,
+// registers further routes afterwards; it exists so the BRA-914 check that an
+// unclassified route still fails the harness goes through this one definition
+// rather than a copy of it.
+func registeredMutatingRoutes(t *testing.T, extra func(e *echo.Echo)) map[string]bool {
+	t.Helper()
+
 	config.InitDefaultConfig()
 
 	// Route registration is gated by feature flags. Force-enable everything
@@ -112,6 +171,9 @@ func TestMutatingRoutesAreClassified(t *testing.T) {
 
 	e := routes.NewEcho()
 	routes.RegisterRoutes(e)
+	if extra != nil {
+		extra(e)
+	}
 
 	registered := make(map[string]bool)
 	for _, route := range e.Router().Routes() {
@@ -127,31 +189,13 @@ func TestMutatingRoutesAreClassified(t *testing.T) {
 		}
 		registered[method+" "+route.Path] = true
 	}
+	return registered
+}
 
-	file := readClassificationFile(t)
-
-	classified := make(map[string]bool, len(file.Routes))
-	for i, entry := range file.Routes {
-		key := entry.key()
-		if !isValidClass(entry.Class) {
-			t.Errorf("%s: entry %q has invalid class %q, must be protected-topology, access-expanding or ordinary",
-				classificationFileName, key, entry.Class)
-		}
-		if classified[key] {
-			t.Errorf("%s: duplicate entry %q", classificationFileName, key)
-		}
-		classified[key] = true
-
-		if i > 0 {
-			prev := file.Routes[i-1]
-			if entry.Path < prev.Path || (entry.Path == prev.Path && entry.Method < prev.Method) {
-				t.Errorf("%s: entry %q is out of order, keep the file sorted by path then method so parallel additions merge cleanly",
-					classificationFileName, key)
-			}
-		}
-	}
-
-	var missing []string
+// classificationGaps returns, each sorted, the registered mutating routes the
+// file does not classify (missing) and the file entries no registered route
+// matches (stale).
+func classificationGaps(registered, classified map[string]bool) (missing, stale []string) {
 	for key := range registered {
 		if !classified[key] {
 			missing = append(missing, key)
@@ -159,34 +203,13 @@ func TestMutatingRoutesAreClassified(t *testing.T) {
 	}
 	sort.Strings(missing)
 
-	var stale []string
 	for key := range classified {
 		if !registered[key] {
 			stale = append(stale, key)
 		}
 	}
 	sort.Strings(stale)
-
-	if len(missing) > 0 {
-		t.Errorf("%d mutating route(s) are registered in the source but have no entry in pkg/routes/%s:\n\n  %s\n\n"+
-			"Add each one to that file, classified as exactly one of:\n\n"+
-			"  protected-topology - creates, moves, renames or deletes a project or a team\n"+
-			"  access-expanding   - shares a project, invites or adds a member, grants a right,\n"+
-			"                       creates a link share, makes something public, or can move a\n"+
-			"                       task out of a private Inbox into a shared project\n"+
-			"  ordinary           - normal task work under stock Vikunja permissions\n\n"+
-			"If in doubt, pick the safer class (protected-topology or access-expanding), not ordinary.\n"+
-			"A protected-topology or access-expanding route must ALSO carry a \"managed\" rule, which\n"+
-			"TestGuardedRoutesCarryAManagedRule checks; classifying it here only records the decision.",
-			len(missing), classificationFileName, strings.Join(missing, "\n  "))
-	}
-
-	if len(stale) > 0 {
-		t.Errorf("%d stale entries in pkg/routes/%s do not match any registered mutating route\n"+
-			"(renamed or removed upstream?):\n\n  %s\n\n"+
-			"Remove or update them so the file stays an exact inventory of the mutating surface.",
-			len(stale), classificationFileName, strings.Join(stale, "\n  "))
-	}
+	return missing, stale
 }
 
 // TestGuardedRoutesCarryAManagedRule is the second half of the guardrail, and
