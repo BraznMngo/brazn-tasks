@@ -27,6 +27,7 @@ import (
 
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/auth"
 	"code.vikunja.io/api/pkg/routes"
 
@@ -204,11 +205,35 @@ func currentTaskProjectID(t *testing.T, e *echo.Echo, taskID int64) int64 {
 // fields it names, so its probe is shaped the way the real API is: a probe that
 // cheated by sending a flat project_id would pass even if the gate could not
 // read a bulk move at all.
+//
+// The label-attach and task-duplicate rules (BRA-914) are the same kind of
+// route: an ordinary label or task passes, and only bot work is refused. The
+// sweep therefore gives project 1 to a bot (sweepBotShare), which puts task 1
+// in a bot's project, and the label probe names fixture label 9, made by a
+// different bot.
 func guardedProbe(route managedClassifiedRoute) string {
-	if route.Managed != "task-move" {
-		return "{}"
+	switch route.Managed {
+	case "task-move":
+		return taskBody(route, unreachableProjectID, "")
+	case "label-attach":
+		return fmt.Sprintf(`{"label_id":%d,"labels":[{"id":%d}]}`, fixtureBotLabelID, fixtureBotLabelID)
 	}
-	return taskBody(route, unreachableProjectID, "")
+	return "{}"
+}
+
+// fixtureBotLabelID is label 9, made by bot 23 (user 21's) in the fixtures.
+const fixtureBotLabelID = 9
+
+// sweepBotShare gives fixture project 1 to bot 24 (user 22's), so a probe on
+// task 1 or project 1 meets the bot rules in their guarded meaning.
+func sweepBotShare(t *testing.T) {
+	t.Helper()
+
+	s := db.NewSession()
+	defer s.Close()
+	_, err := s.Insert(&models.ProjectUser{ProjectID: 1, UserID: 24, Permission: models.PermissionRead})
+	require.NoError(t, err)
+	require.NoError(t, s.Commit())
 }
 
 // taskBody builds a task update body for either task route shape. A project of
@@ -248,6 +273,7 @@ func taskBody(route managedClassifiedRoute, projectID int64, title string) strin
 // gate's presence on that group is still covered.
 func TestManagedModeReachesEveryGuardedRoute(t *testing.T) {
 	e := managedModeEcho(t, true)
+	sweepBotShare(t)
 
 	registered := make(map[string]bool)
 	for _, route := range e.Router().Routes() {

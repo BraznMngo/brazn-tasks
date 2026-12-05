@@ -69,6 +69,12 @@ func decideTeamsProjectDuplicate(e *managedEval) error {
 	if source != nil {
 		return e.refuse("a protected root cannot be duplicated")
 	}
+	if err := e.requireNoBot(e.projectID(), "a bot's project cannot be duplicated"); err != nil {
+		return err
+	}
+	if held, err := e.holdsAnotherBotsWork(e.projectID(), 0); err != nil || held {
+		return e.refuse("a project holding a bot's work cannot be duplicated")
+	}
 
 	body, err := e.requestBody()
 	if err != nil {
@@ -119,7 +125,10 @@ func decideTeamsProjectUpdate(e *managedEval) error {
 		return e.refuse("the Inbox, the Public root and Percy Feedback cannot be renamed")
 	}
 
-	return e.requireManagedParent(wanted)
+	if err := e.requireManagedParent(wanted); err != nil {
+		return err
+	}
+	return e.requireBotsBeneathTeamRoot(target, wanted)
 }
 
 // decideTeamsProjectDelete lets a team remove its own work and refuses to
@@ -145,11 +154,22 @@ func decideTeamsProjectDelete(e *managedEval) error {
 // requireManagedRoot is what keeps an Inbox out of reach: an Inbox's root is
 // the Inbox, so no share can ever be attached to one, and an organization
 // administrator gets the same refusal a colleague does.
+//
+// A bot holds no entitlement, so the entitled-target check would refuse every
+// bot; the BRA-914 exception admits the acting user's own bot instead, on a
+// sub-project only (requireOwnBotOnSubProject).
 func decideTeamsProjectShare(e *managedEval) error {
 	if err := e.requireManagedRoot(e.projectID()); err != nil {
 		return err
 	}
-	return e.requireEntitledTarget()
+	target, err := e.targetAccount()
+	if err != nil || target == nil {
+		return err
+	}
+	if target.IsBot() {
+		return e.requireOwnBotOnSubProject(target)
+	}
+	return e.requireEntitledAccount(target)
 }
 
 // decideTeamsLinkShare allows anonymous read-only links, and only beneath the
@@ -251,18 +271,27 @@ func decideTeamsTaskMove(e *managedEval) error {
 		return e.refuse("the destination is another member's Inbox")
 	}
 
-	return e.requireManagedRoot(destination)
+	if err := e.requireManagedRoot(destination); err != nil {
+		return err
+	}
+	return e.requireNoBot(destination, "a task enters a bot's project only by being created there")
 }
 
 // requireManagedParent refuses unless a project would sit beneath an authorized
 // Team or Public root. A top-level project is therefore not something a
 // customer can create: outside the provisioned topology there is no legal
 // parent to name.
+//
+// Nor may a project live beneath one a bot holds: the bot would inherit it
+// (BRA-914, see requireOwnBotOnSubProject).
 func (e *managedEval) requireManagedParent(parent int64) error {
 	if parent <= 0 {
 		return e.refuse("a project must live beneath a Team or Public root")
 	}
-	return e.requireManagedRoot(parent)
+	if err := e.requireManagedRoot(parent); err != nil {
+		return err
+	}
+	return e.requireNoBot(parent, "a bot's project cannot hold sub-projects")
 }
 
 // statedParentID reads parent_project_id from a create or duplicate request.
@@ -336,29 +365,42 @@ func (e *managedEval) requireManagedRoot(projectID int64) error {
 // A team share needs no equivalent check: a team can only contain accounts
 // that passed this one when they were added to it.
 func (e *managedEval) requireEntitledTarget() error {
+	target, err := e.targetAccount()
+	if err != nil || target == nil {
+		return err
+	}
+	return e.requireEntitledAccount(target)
+}
+
+// targetAccount resolves the individual account a route would give access to
+// or take it from. It answers nil, nil for a route that names a team instead.
+func (e *managedEval) targetAccount() (*user.User, error) {
 	if !e.targetsAnAccount() {
-		return nil
+		return nil, nil
 	}
 
 	username := e.c.Param("user")
 	if username == "" {
 		body, err := e.requestBody()
 		if err != nil {
-			return e.refuseUnreadableBody(err)
+			return nil, e.refuseUnreadableBody(err)
 		}
 		if body.Username != nil {
 			username = *body.Username
 		}
 	}
 	if username == "" {
-		return e.refuse("the request does not name the account it would give access to")
+		return nil, e.refuse("the request does not name the account it would give access to")
 	}
 
 	target, err := user.GetUserByUsername(e.s, username)
 	if err != nil {
-		return e.refuse("the named account could not be resolved")
+		return nil, e.refuse("the named account could not be resolved")
 	}
+	return target, nil
+}
 
+func (e *managedEval) requireEntitledAccount(target *user.User) error {
 	// THE ONE ENTITLEMENT READ LEFT ON A REQUEST PATH, and it has to stay one.
 	// The acting user's edition comes off their session token, which is why
 	// decideByEdition no longer queries; this is a DIFFERENT user - the person
