@@ -59,12 +59,13 @@ func init() {
 		return nil
 	})
 
-	// Revocation reduces access, so it stays available in both editions - but
+	// Revocation reduces access, so it stays available in every edition - but
 	// it still requires a valid, active projection, because "every
 	// access-expanding operation fails when entitlement state is missing"
 	// admits no exception that a caller could aim at.
 	registerEditionRule(ruleAccessRevoke, entitlement.EditionPersonal, decideAccessRevoke)
 	registerEditionRule(ruleAccessRevoke, entitlement.EditionTeams, decideAccessRevoke)
+	registerEditionRule(ruleAccessRevoke, entitlement.EditionCollaboration, decideAccessRevoke)
 
 	// The task routes are the one place where a single route carries two
 	// different meanings, so which one this request has is decided first.

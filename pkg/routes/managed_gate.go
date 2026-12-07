@@ -75,6 +75,16 @@ const (
 	// ruleOrganizationAdmin guards the routes only the organization's single
 	// administrator may reach. See managed_rules_organization.go.
 	ruleOrganizationAdmin managedRule = "organization-admin"
+
+	// ruleBotCreate and ruleBotToken are the BRA-914 bot exception. See
+	// managed_rules_bots.go.
+	ruleBotCreate managedRule = "bot-create"
+	ruleBotToken  managedRule = "bot-token"
+
+	// ruleLabelAttach keeps a bot's label off another bot's tasks (BRA-914).
+	ruleLabelAttach managedRule = "label-attach"
+	// ruleTaskDuplicate keeps a bot's work from being copied under a new author.
+	ruleTaskDuplicate managedRule = "task-duplicate"
 )
 
 var allManagedRules = []managedRule{
@@ -91,6 +101,10 @@ var allManagedRules = []managedRule{
 	ruleTeamsOnly,
 	ruleTaskMove,
 	ruleOrganizationAdmin,
+	ruleBotCreate,
+	ruleBotToken,
+	ruleLabelAttach,
+	ruleTaskDuplicate,
 }
 
 // KnownManagedRules returns every rule name route-classification.json may use,
@@ -617,11 +631,20 @@ type managedBody struct {
 	ParentProjectID *int64  `json:"parent_project_id"`
 	Permission      *int    `json:"permission"`
 	Username        *string `json:"username"`
+	// OwnerID is the account an API token would belong to.
+	OwnerID *int64 `json:"owner_id"`
+	// LabelID and Labels name the labels a label-task route attaches.
+	LabelID *int64             `json:"label_id"`
+	Labels  []managedBodyLabel `json:"labels"`
 	// The bulk update route carries the values it applies one level down, names
 	// the fields it writes, and names the tasks it writes them to.
 	Values  *managedBodyValues `json:"values"`
 	Fields  []string           `json:"fields"`
 	TaskIDs []int64            `json:"task_ids"`
+}
+
+type managedBodyLabel struct {
+	ID int64 `json:"id"`
 }
 
 type managedBodyValues struct {
