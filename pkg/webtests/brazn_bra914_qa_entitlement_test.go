@@ -670,3 +670,76 @@ func TestBRA914QABotFollowsItsOwnerNotTheProjectsOwner(t *testing.T) {
 		env.assertAllRefused(t, "owner-lost")
 	})
 }
+
+// setAccountStatus sets a user's account status through the model, the way an
+// administrator disabling an account or a lockout would.
+func (env *bra914S2) setAccountStatus(u *user.User, status user.Status) {
+	env.t.Helper()
+
+	s := db.NewSession()
+	defer s.Close()
+
+	require.NoError(env.t, (&user.User{ID: u.ID}).SetStatus(s, status))
+	require.NoError(env.t, s.Commit())
+}
+
+// requireOwnerEntitlementLive asserts the owner's projection is still in force,
+// so a refusal in the account-status cases cannot be the entitlement's.
+func requireOwnerEntitlementLive(t *testing.T) {
+	t.Helper()
+
+	s := db.NewSession()
+	defer s.Close()
+	require.NotNil(t, models.EntitlementForToken(s, testuser1.ID, time.Now()),
+		"fixture: the owner's entitlement must still be live, so only the account status changed")
+}
+
+// TestBRA914QABotStopsWithItsOwnersAccount is the coordinator's Gate 2 ruling
+// on decision 3's "loss of access": an owner whose account is Disabled
+// (users.status 2) or Locked (3) has lost access, so the bot's existing token
+// is refused on every request, reads included, with 403 and code 20002; when
+// the owner is Active again the same token works, and nothing was deleted. An
+// owner in StatusEmailConfirmationRequired (1), which an ordinary email change
+// sets, keeps a working bot.
+//
+// The owner's entitlement stays live throughout (required below), so these
+// refusals can only be the account status.
+//
+// MUTATION CLAIM: removing the developer's account-status guard makes the
+// Disabled and Locked cases fail - upstream checks only the BOT's own status
+// when it validates an API token (auth.ValidateAPITokenString), so the bot
+// reads 200 and its writes are applied. A guard that treats any non-Active
+// status as lost access fails the email-confirmation case.
+func TestBRA914QABotStopsWithItsOwnersAccount(t *testing.T) {
+	for _, edition := range []string{entitlement.EditionTeams, entitlement.EditionCollaboration} {
+		for _, c := range []struct {
+			name   string
+			status user.Status
+		}{
+			{"disabled", user.StatusDisabled},
+			{"locked", user.StatusAccountLocked},
+		} {
+			t.Run(edition+" owner "+c.name, func(t *testing.T) {
+				env := newBRA914S2(t, edition)
+				env.assertWorks(t, "before")
+
+				env.setAccountStatus(&testuser1, c.status)
+				requireOwnerEntitlementLive(t)
+				env.assertAllRefused(t, "account-"+c.name)
+				env.assertHistoryKept(t)
+
+				env.setAccountStatus(&testuser1, user.StatusActive)
+				rec := env.call(http.MethodGet, env.taskPath(2)+"/comments", "", env.wide, "")
+				require.Equal(t, http.StatusOK, rec.Code, "after the owner is Active again: %s", rec.Body.String())
+				assert.Contains(t, rec.Body.String(), env.botComment, "the bot's earlier comment must be back in view")
+				env.assertWorks(t, "account-active-again")
+			})
+		}
+		t.Run(edition+" owner awaiting email confirmation", func(t *testing.T) {
+			env := newBRA914S2(t, edition)
+			env.setAccountStatus(&testuser1, user.StatusEmailConfirmationRequired)
+			requireOwnerEntitlementLive(t)
+			env.assertWorks(t, "email-confirmation")
+		})
+	}
+}
