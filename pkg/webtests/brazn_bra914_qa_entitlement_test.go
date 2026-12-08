@@ -705,11 +705,13 @@ func requireOwnerEntitlementLive(t *testing.T) {
 // The owner's entitlement stays live throughout (required below), so these
 // refusals can only be the account status.
 //
-// MUTATION CLAIM: removing the developer's account-status guard makes the
-// Disabled and Locked cases fail - upstream checks only the BOT's own status
-// when it validates an API token (auth.ValidateAPITokenString), so the bot
-// reads 200 and its writes are applied. A guard that treats any non-Active
-// status as lost access fails the email-confirmation case.
+// MUTATION CLAIMS, as run on 800ec6052 (the developer's 561608b1f merged):
+// disabling the `err != nil || ownerShutOut` refusal in refuseBotBeyondItsOwner
+// fails all four Disabled and Locked cases - upstream checks only the BOT's own
+// status when it validates an API token (auth.ValidateAPITokenString), so the
+// bot reads 200 and its writes are applied (the same failure the build without
+// the fix, d1e6ac457, gave). Adding StatusEmailConfirmationRequired to that
+// guard's status list fails both email-confirmation cases with 403/20002.
 func TestBRA914QABotStopsWithItsOwnersAccount(t *testing.T) {
 	for _, edition := range []string{entitlement.EditionTeams, entitlement.EditionCollaboration} {
 		for _, c := range []struct {
