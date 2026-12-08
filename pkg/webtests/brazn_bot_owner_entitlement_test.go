@@ -36,11 +36,12 @@ import (
 // as it would during the token's 90 days.
 //
 // Mutation claims, each run on 2026-12-08 against refuseBotBeyondItsOwner:
-// letting a nil owner entitlement through makes "no entitlement" and "past
-// valid_to and grace" answer 200; dropping the allowsBots check makes "moved
-// to Personal" answer 200; dropping the WriteRestricted branch makes the
-// settings_only write and comment answer 2xx; dropping the call from
-// RequireManagedPolicy does all of these at once.
+// letting a nil owner entitlement through makes every request in "no
+// entitlement" and "past valid_to and grace" succeed; dropping the allowsBots
+// check does the same for "moved to Personal"; dropping the WriteRestricted
+// branch makes the settings_only write and comment succeed; dropping the call
+// from RequireManagedPolicy does all of these at once. Before this change the
+// bot's token passed every one of them.
 func TestBotFollowsItsOwnersEntitlement(t *testing.T) {
 	for _, edition := range []string{entitlement.EditionTeams, entitlement.EditionCollaboration} {
 		t.Run(edition, func(t *testing.T) {
