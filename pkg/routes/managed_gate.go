@@ -292,6 +292,9 @@ func RequireManagedPolicy() echo.MiddlewareFunc {
 				return next(c)
 			}
 
+			if err := refuseBotBeyondItsOwner(c); err != nil {
+				return err
+			}
 			if err := refuseRestrictedWrite(c); err != nil {
 				return err
 			}
@@ -334,6 +337,12 @@ func refuseRestrictedWrite(c *echo.Context) error {
 	if !writeRestrictedSubject(c) {
 		return nil
 	}
+	return refuseWriteOutsideSettings(c)
+}
+
+// refuseWriteOutsideSettings refuses a write-restricted subject's write unless
+// the route is one of the four that stay writable.
+func refuseWriteOutsideSettings(c *echo.Context) error {
 	if _, writable := settingsWritableRoutes[c.Request().Method+" "+c.Path()]; writable {
 		return nil
 	}
@@ -354,6 +363,9 @@ func refuseRestrictedWrite(c *echo.Context) error {
 // permitting answer. Attaching the gate to /dav without this would therefore
 // have produced a middleware that runs on every CalDAV write and permits every
 // one of them - a green test over a live bypass.
+//
+// A bot's API token carries no claim either; refuseBotBeyondItsOwner answers
+// for it, from its owner's entitlement, before this runs.
 func writeRestrictedSubject(c *echo.Context) bool {
 	if auth2.WriteRestrictedFromToken(c) {
 		return true
