@@ -62,10 +62,10 @@ func init() {
 
 // refuseBotBeyondItsOwner holds a request made with a bot's API token to what
 // the bot's owner may do at this moment (BRA-914, decision 3): the token is
-// refused outright while the owner has no live entitlement on an edition that
-// allows bots, and its writes are refused while the owner's are cut back to
-// settings. Nothing is deleted, so restoring the owner's entitlement lets the
-// bot back in on its next request.
+// refused outright while the owner is disabled or locked or has no live
+// entitlement on an edition that allows bots, and its writes are refused while
+// the owner's are cut back to settings. Nothing is deleted, so restoring the
+// owner lets the bot back in on its next request.
 //
 // THE OWNER IS READ ON EVERY REQUEST, unlike a session token's claims. Nothing
 // is stamped into an API token, and ONE mints a bot's for 90 days, so a reading
@@ -83,9 +83,20 @@ func refuseBotBeyondItsOwner(c *echo.Context) error {
 
 	// Closed before the handler runs, as decideByEdition's is.
 	s := db.NewSession()
+	// An owner who is disabled or locked has lost access, so their bot has too.
+	// Read directly rather than through user.GetUserByID, whose status error
+	// also covers StatusEmailConfirmationRequired - which an ordinary email
+	// change sets, and which must not take the bot away.
+	ownerShutOut, err := s.Table("users").Where("id = ?", bot.BotOwnerID).
+		In("status", user.StatusDisabled, user.StatusAccountLocked).Exist()
 	owner := models.EntitlementForToken(s, bot.BotOwnerID, time.Now())
 	s.Close()
 
+	if err != nil || ownerShutOut {
+		log.Debugf("[managed] %s %s refused for bot %d: its owner %d is disabled or locked (err: %v)",
+			c.Request().Method, c.Path(), bot.ID, bot.BotOwnerID, err)
+		return errManagedUnavailable(c)
+	}
 	if owner == nil {
 		log.Debugf("[managed] %s %s refused for bot %d: its owner %d has no live entitlement",
 			c.Request().Method, c.Path(), bot.ID, bot.BotOwnerID)
