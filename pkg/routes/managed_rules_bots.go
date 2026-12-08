@@ -69,9 +69,10 @@ func init() {
 //
 // THE OWNER IS READ ON EVERY REQUEST, unlike a session token's claims. Nothing
 // is stamped into an API token, and ONE mints a bot's for 90 days, so a reading
-// taken once would let a lapsed owner's bot work on for months. The read is the
-// one writeRestrictedBasicAuthSubject makes for CalDAV, through the same
-// decision function, so the grace period is the one a login applies.
+// taken once would let a lapsed owner's bot work on for months. Two reads: the
+// owner's account status, and the entitlement read writeRestrictedBasicAuthSubject
+// makes for CalDAV, through the same decision function, so the grace period is
+// the one a login applies.
 //
 // An edition allows bots when the bot-token rule has a policy for it, which is
 // the same list that decides whether the owner may mint the token at all.
