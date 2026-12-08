@@ -328,20 +328,37 @@ func (env *bra914S2) assertWorks(t *testing.T, tag string) {
 	env.botTitle = "v1 update " + tag
 }
 
+// bra914ManagedUnavailable is the existing managed refusal for an account with
+// no entitlement for what it asks: 403, code 20002, on both API versions
+// (errManagedUnavailable, pinned by TestBRA914TopLevelAgentsStaysRefused).
+// The decision says "reuse the existing enforcement mechanisms", so this is the
+// refusal a bot whose owner lost access gets. The exact code was confirmed
+// against the implementation at handover; the decision itself fixes no code.
+const bra914ManagedUnavailable = 20002
+
+// assertManagedUnavailable asserts a response IS that refusal - status and
+// machine code - and not some other guard's 401 or 404.
+func assertManagedUnavailable(t *testing.T, name string, rec *httptest.ResponseRecorder) {
+	t.Helper()
+
+	assert.Equalf(t, http.StatusForbidden, rec.Code, "%s must be refused: %s", name, rec.Body.String())
+	var refusal struct {
+		Code int `json:"code"`
+	}
+	if assert.NoErrorf(t, json.Unmarshal(rec.Body.Bytes(), &refusal), "%s: %s", name, rec.Body.String()) {
+		assert.Equalf(t, bra914ManagedUnavailable, refusal.Code, "%s: the refusal's code: %s", name, rec.Body.String())
+	}
+}
+
 // assertAllRefused is D1's first half: every probe refused, reads included,
 // no task data in any answer, and the store exactly as it was.
-//
-// The status is not fixed by the decision. 401 (the token is not accepted) and
-// 403 (the account may not do this) are both a refusal; 404 is not accepted,
-// because it would tell the bot its own task is gone when it is not.
 func (env *bra914S2) assertAllRefused(t *testing.T, tag string) {
 	t.Helper()
 
 	before := bra914S2Store(t)
 	for _, p := range env.probes(tag) {
 		rec := env.send(p)
-		assert.Containsf(t, []int{http.StatusUnauthorized, http.StatusForbidden}, rec.Code,
-			"%s must be refused, got %d: %s", p.name, rec.Code, rec.Body.String())
+		assertManagedUnavailable(t, p.name, rec)
 		assert.NotContainsf(t, rec.Body.String(), env.botTitle, "%s leaked the task", p.name)
 		assert.NotContainsf(t, rec.Body.String(), env.botComment, "%s leaked the comment", p.name)
 	}
@@ -419,9 +436,10 @@ func (env *bra914S2) assertRestored(t *testing.T, state bra914OwnerState) {
 // subscription still inside its paid period is live too (the existing rule:
 // a cancelled customer keeps what they paid for to the end).
 //
-// MUTATION CLAIM: a bot guard that refuses whenever the owner's projection is
-// not read as live - e.g. checking the BOT's own projection (a bot has none),
-// or treating any valid_to as ended - makes this fail with a refusal.
+// MUTATION CLAIM, as run on 866b95043 (step 1 + the developer's 919c44cbb):
+// reading the entitlement of the bot itself instead of its owner
+// (EntitlementForToken(s, bot.ID, ...) in refuseBotBeyondItsOwner - a bot has
+// no projection) makes every case here fail with 403/20002.
 func TestBRA914QAOwnerLiveKeepsTheBotAsStepOneLeftIt(t *testing.T) {
 	for _, edition := range []string{entitlement.EditionTeams, entitlement.EditionCollaboration} {
 		t.Run(edition, func(t *testing.T) {
@@ -441,12 +459,20 @@ func TestBRA914QAOwnerLiveKeepsTheBotAsStepOneLeftIt(t *testing.T) {
 // minted while they were live is refused on every probe at once, nothing is
 // written or deleted, and putting the owner back makes the same token work.
 //
-// MUTATION CLAIM: deleting the guard that reads the bot owner's entitlement on
-// an API-token request makes every case fail at the first probe (the bot reads
-// its task with 200, as upstream allows any share holder). A guard that only
-// refuses writes fails the read probes. A guard that checks only that the
-// owner HAS a live entitlement, not that its edition allows bots, fails the
-// Personal and Community cases.
+// MUTATION CLAIMS, as run on 866b95043:
+//   - the gate not calling refuseBotBeyondItsOwner at all (also the base build
+//     cdc3a2fcc): every case fails - reads answer 200 with the task, writes are
+//     applied, the store moves.
+//   - its `owner == nil` branch permitting instead of refusing: the four
+//     no-live-entitlement cases fail; Personal and Community still pass.
+//   - its edition check (`!allowsBots`) disabled: exactly the Personal and
+//     Community cases fail.
+//   - the call moved below `if !guarded { return next(c) }`, so it runs only
+//     on classified routes: every case fails (task reads and updates are
+//     ordinary, unclassified routes).
+//   - the `owner == nil` branch deleting the bot's shares before refusing:
+//     the four no-live-entitlement cases fail on the whole-store comparison
+//     and on "the share", and the restore fails (the bot reads 403).
 func TestBRA914QABotLosesEverythingWithItsOwner(t *testing.T) {
 	ended := time.Now().UTC().Add(-config.BraznEntitlementGrace.GetDuration() - time.Hour)
 
@@ -495,10 +521,10 @@ func ptrTo(state bra914OwnerState) *bra914OwnerState { return &state }
 // mechanism reads it fail-closed. Then `full` arrives and the same token
 // writes again.
 //
-// MUTATION CLAIM: deleting the bot's write restriction (the bot request never
-// consulting the owner's write_access) makes every write probe fail - the
-// update and comment are applied (200/201) and the store moves. Refusing
-// reads as well fails the read probes.
+// MUTATION CLAIMS, as run on 866b95043: disabling refuseBotBeyondItsOwner's
+// `owner.WriteRestricted && !IsReadOnlyMethod(...)` branch fails all four
+// cases (writes applied, store moves); dropping its `!IsReadOnlyMethod` half,
+// so reads are refused too, fails all four on the read probes.
 func TestBRA914QABotIsReadOnlyWhileItsOwnerIs(t *testing.T) {
 	for _, edition := range []string{entitlement.EditionTeams, entitlement.EditionCollaboration} {
 		for _, value := range []string{entitlement.WriteAccessSettingsOnly, "frozen-by-a-newer-producer"} {
@@ -529,8 +555,10 @@ func TestBRA914QABotIsReadOnlyWhileItsOwnerIs(t *testing.T) {
 //
 // The inside case's end date is in the PAST (required below), so it passes
 // only if the grace period is applied: a guard that ignores grace fails it.
-// MUTATION CLAIM: dropping the grace from the bot's check fails "inside";
-// deleting the check fails "outside".
+// MUTATION CLAIMS, as run on 866b95043: the bot's check computed with a zero
+// grace (signed.ForToken(time.Now(), 0) in place of EntitlementForToken) fails
+// both "inside" cases; the check removed or its `owner == nil` refusal
+// permitting fails both "past" cases.
 func TestBRA914QABotKeepsTheOwnersGracePeriod(t *testing.T) {
 	grace := config.BraznEntitlementGrace.GetDuration()
 	margin := 10 * time.Minute
@@ -564,8 +592,9 @@ func TestBRA914QABotKeepsTheOwnersGracePeriod(t *testing.T) {
 // 24-hour default it would not be - and an end 50 minutes ago is inside it -
 // under a zero grace it would not be.
 //
-// MUTATION CLAIM: a bot guard with a hard-coded grace (24h, or none) fails
-// one of the two cases.
+// MUTATION CLAIMS, as run on 866b95043: a hard-coded 24h grace
+// (signed.ForToken(time.Now(), 24*time.Hour)) fails "70 minutes"; a zero grace
+// fails "50 minutes".
 func TestBRA914QABotGraceIsTheConfiguredOne(t *testing.T) {
 	for _, c := range []struct {
 		name   string
@@ -600,8 +629,10 @@ func TestBRA914QABotGraceIsTheConfiguredOne(t *testing.T) {
 // nothing for the bot; the bot's owner losing access refuses it, though the
 // project's owner is still live.
 //
-// MUTATION CLAIM: a guard keyed on the project's owner, or on any user other
-// than bot_owner_id, fails one of the two cases.
+// MUTATION CLAIMS: keyed on the bot itself (bot.ID), both cases fail - run on
+// 866b95043. Keyed on the project's owner: NOT run, reasoned - the first case
+// would be refused and the second admitted, so both fail. Removing the owner
+// check (the gate not calling it) fails the second case - run.
 func TestBRA914QABotFollowsItsOwnerNotTheProjectsOwner(t *testing.T) {
 	setup := func(t *testing.T) (*bra914S2, string) {
 		env := newBRA914S2(t, entitlement.EditionTeams)
@@ -634,8 +665,7 @@ func TestBRA914QABotFollowsItsOwnerNotTheProjectsOwner(t *testing.T) {
 		require.True(t, env.tokenIsEntitled(&testuser6), "fixture: the colleague is still live")
 
 		rec := env.call(http.MethodGet, path, "", env.token, "")
-		assert.Containsf(t, []int{http.StatusUnauthorized, http.StatusForbidden}, rec.Code,
-			"must be refused: %s", rec.Body.String())
+		assertManagedUnavailable(t, "the colleague's task", rec)
 		assert.NotContains(t, rec.Body.String(), "Colleague's task")
 		env.assertAllRefused(t, "owner-lost")
 	})
