@@ -286,9 +286,13 @@ func newUserJWTAuthtoken(u *user.User, sessionID string, entitled *entitlement.T
 // False is the refusing answer, and it covers every way of not having one: no
 // user JWT in the context (an API token or a link share - neither is issued
 // through a login, so neither can have been capped), no claim inside it, or an
-// empty one. Managed mode already refuses to provision API tokens, CalDAV
-// tokens and bots, since their lifecycle belongs to the commercial service, so
-// no managed account can hold a credential that reaches here without a claim.
+// empty one. Managed mode refuses to provision CalDAV tokens and a user's own
+// API tokens, since their lifecycle belongs to the commercial service. The one
+// credential a managed account can hold that reaches here without a claim is a
+// bot's API token (the BRA-914 bot exception), and it gets this refusing
+// answer: a bot never reaches an edition-decided route. Its owner's
+// entitlement is applied to it on every request by the managed gate instead
+// (refuseBotBeyondItsOwner in pkg/routes).
 func EditionFromToken(c *echo.Context) (string, bool) {
 	jwtinf, isJWT := c.Get("user").(*jwt.Token)
 	if !isJWT {
