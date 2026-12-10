@@ -30,7 +30,9 @@ func init() {
 	// route that was never registered, so probing cannot map what is behind
 	// the gate. This covers imports and migrations, webhooks, the testing
 	// endpoints, and the provisioning of API tokens, CalDAV tokens and bots -
-	// credentials whose lifecycle belongs to the commercial service.
+	// credentials whose lifecycle belongs to the commercial service. The bot
+	// exception's v2 create routes are the exception and carry their own rules
+	// (managed_rules_bots.go).
 	registerPreflightRule(ruleDisabled, func(e *managedEval) error {
 		log.Debugf("[managed] %s %s is not available in the managed edition",
 			e.c.Request().Method, e.c.Path())

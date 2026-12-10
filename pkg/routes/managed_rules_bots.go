@@ -18,12 +18,15 @@ package routes
 
 import (
 	"strconv"
+	"time"
 
 	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/brazn/entitlement"
 	"code.vikunja.io/api/pkg/user"
 
+	"github.com/labstack/echo/v5"
 	"xorm.io/builder"
 )
 
@@ -55,6 +58,60 @@ func init() {
 	// entitlement is read and refuses only the one case it exists for.
 	registerPreflightRule(ruleLabelAttach, decideLabelAttach)
 	registerPreflightRule(ruleTaskDuplicate, decideTaskDuplicate)
+}
+
+// refuseBotBeyondItsOwner holds a request made with a bot's API token to what
+// the bot's owner may do at this moment (BRA-914, decision 3): the token is
+// refused outright while the owner is disabled or locked or has no live
+// entitlement on an edition that allows bots, and its writes are refused while
+// the owner's are cut back to settings. Nothing is deleted, so restoring the
+// owner lets the bot back in on its next request.
+//
+// THE OWNER IS READ ON EVERY REQUEST, unlike a session token's claims. Nothing
+// is stamped into an API token, and ONE mints a bot's for 90 days, so a reading
+// taken once would let a lapsed owner's bot work on for months. Two reads: the
+// owner's account status, and the entitlement read writeRestrictedBasicAuthSubject
+// makes for CalDAV, through the same decision function, so the grace period is
+// the one a login applies.
+//
+// An edition allows bots when the bot-token rule has a policy for it, which is
+// the same list that decides whether the owner may mint the token at all.
+func refuseBotBeyondItsOwner(c *echo.Context) error {
+	bot, isAPIUser := c.Get("api_user").(*user.User)
+	if !isAPIUser || bot == nil || !bot.IsBot() {
+		return nil
+	}
+
+	// Closed before the handler runs, as decideByEdition's is.
+	s := db.NewSession()
+	// An owner who is disabled or locked has lost access, so their bot has too.
+	// Read directly rather than through user.GetUserByID, whose status error
+	// also covers StatusEmailConfirmationRequired - which an ordinary email
+	// change sets, and which must not take the bot away.
+	ownerShutOut, err := s.Table("users").Where("id = ?", bot.BotOwnerID).
+		In("status", user.StatusDisabled, user.StatusAccountLocked).Exist()
+	owner := models.EntitlementForToken(s, bot.BotOwnerID, time.Now())
+	s.Close()
+
+	if err != nil || ownerShutOut {
+		log.Debugf("[managed] %s %s refused for bot %d: its owner %d is disabled or locked (err: %v)",
+			c.Request().Method, c.Path(), bot.ID, bot.BotOwnerID, err)
+		return errManagedUnavailable(c)
+	}
+	if owner == nil {
+		log.Debugf("[managed] %s %s refused for bot %d: its owner %d has no live entitlement",
+			c.Request().Method, c.Path(), bot.ID, bot.BotOwnerID)
+		return errManagedUnavailable(c)
+	}
+	if _, allowsBots := editionRules[ruleBotToken][owner.Edition]; !allowsBots {
+		log.Debugf("[managed] %s %s refused for bot %d: its owner's edition %q has no bots",
+			c.Request().Method, c.Path(), bot.ID, owner.Edition)
+		return errManagedUnavailable(c)
+	}
+	if owner.WriteRestricted && !IsReadOnlyMethod(c.Request().Method) {
+		return refuseWriteOutsideSettings(c)
+	}
+	return nil
 }
 
 // decideBotToken admits a token only for a bot the acting user owns. A token
