@@ -52,10 +52,15 @@ type TokenRequest struct {
 	RedirectURI  string `json:"redirect_uri" form:"redirect_uri"`
 	CodeVerifier string `json:"code_verifier" form:"code_verifier"`
 	RefreshToken string `json:"refresh_token" form:"refresh_token"`
+	// AccessToken and HandOverSecret belong to the hand-over grant, a Brazn
+	// fork addition (BRA-2121, brazn_hand_over.go).
+	AccessToken    string `json:"access_token" form:"access_token"`
+	HandOverSecret string `json:"hand_over_secret" form:"hand_over_secret"`
 }
 
 // HandleToken handles POST /oauth/token.
-// Supports grant_type=authorization_code and grant_type=refresh_token.
+// Supports grant_type=authorization_code and grant_type=refresh_token, and the
+// fork's hand-over grant (GrantTypeHandOver) when it is configured.
 func HandleToken(c *echo.Context) error {
 	var req TokenRequest
 	if err := c.Bind(&req); err != nil {
@@ -81,6 +86,8 @@ func ExchangeToken(ctx context.Context, req *TokenRequest, deviceInfo, ipAddress
 		return exchangeAuthorizationCode(ctx, req, deviceInfo, ipAddress)
 	case "refresh_token":
 		return exchangeRefreshToken(req)
+	case GrantTypeHandOver:
+		return exchangeHandOver(ctx, req, deviceInfo, ipAddress)
 	default:
 		return nil, &models.ErrOAuthInvalidGrantType{}
 	}
