@@ -58,6 +58,7 @@ import {
   getUser,
   getViewState,
   openModal,
+  publishedAddress,
   readSeatMeter,
   refusalText,
   registerActions,
@@ -1113,6 +1114,26 @@ function seatsCard(meter) {
          </div></div>`
       : seatAdapter(meter)}
     ${seatCostBlock(meter)}
+    ${billingLink()}
+  </div>`;
+}
+
+/**
+ * BRA-2033 story 1, the second fix: the administrator reaches billing (invoices, the payment
+ * method, the payment provider's customer page) in one click from the Team management tab.
+ *
+ * THE ADDRESS IS `brazn_account_url`, published by the fork (`brazn.accounturl`) and read through
+ * `publishedAddress`, the same one the administrator's grace and locked notices link to. Nothing
+ * is written down here. When the instance publishes none (a self-hosted install), there is no
+ * link, rather than an address that goes nowhere. The whole tab is `data-requires="admin"`, and
+ * the link carries the gate too, so a member never sees it.
+ */
+function billingLink() {
+  const url = publishedAddress('account');
+  if (url === null) return '';
+  return `<div class="profile-actions">
+    <a class="btn small" href="${esc(url)}" target="_blank" rel="noopener noreferrer"
+      data-requires="admin">${tx('one.org.billing')}</a>
   </div>`;
 }
 

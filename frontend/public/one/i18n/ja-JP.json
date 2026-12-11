@@ -494,6 +494,7 @@
       "removeMemberText": "このユーザーは組織のメンバーのままで、所属している他のチームへのアクセス権も保持します。",
       "removeFromTeam": "チームから削除",
       "removeFromOrganization": "組織から削除",
+      "billing": "請求",
       "removeOrgMemberTitle": "{name} を組織から削除しますか？",
       "removeOrgMemberLead": "組織のすべてのチームと、それらのチームのプロジェクトから削除されます。",
       "removeOrgMemberText": "このユーザーのタスクはそのまま残ります。シートは今期の支払い済みのままで、別のユーザーが使えるようになります。",

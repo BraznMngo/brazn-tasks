@@ -494,6 +494,7 @@
       "removeMemberText": "该用户仍然属于此组织，并保留其所属其他团队的访问权限。",
       "removeFromTeam": "从团队中移除",
       "removeFromOrganization": "从组织中移除",
+      "billing": "账单",
       "removeOrgMemberTitle": "要将 {name} 从组织中移除吗？",
       "removeOrgMemberLead": "此操作会将该用户从组织的所有团队及这些团队的项目中移除。",
       "removeOrgMemberText": "该用户的任务将保留在原处。此席位在本期内仍已付费，并可供其他人使用。",

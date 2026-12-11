@@ -494,6 +494,7 @@
       "removeMemberText": "The person remains part of the organization and keeps access to any other teams they belong to.",
       "removeFromTeam": "Remove from team",
       "removeFromOrganization": "Remove from organization",
+      "billing": "Billing",
       "removeOrgMemberTitle": "Remove {name} from the organization?",
       "removeOrgMemberLead": "This removes the person from every team of the organization and from those teams' projects.",
       "removeOrgMemberText": "Their tasks stay where they are. The seat stays paid for this period and is free for someone else.",
