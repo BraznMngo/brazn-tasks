@@ -18,7 +18,6 @@ package models
 
 import (
 	"context"
-	"strconv"
 	"testing"
 	"time"
 
@@ -209,13 +208,14 @@ func TestJoinProvisionedTeamRefusesASubjectThisInstanceDoesNotHave(t *testing.T)
 // outcome asserted is the one a removed person would notice: the Team root is no
 // longer readable.
 
-func applyProjection(t *testing.T, userID int64, organizationID string, revision int64, seat, effective string) {
+// applyProjection applies one projection for user 2, the member every case here removes.
+func applyProjection(t *testing.T, organizationID string, revision int64, seat, effective string) {
 	t.Helper()
 	s := db.NewSession()
 	defer s.Close()
 	signed := &entitlement.Signed{
 		ContractVersion: entitlement.ContractVersion,
-		Subject:         entitlement.Subject{OrganizationID: organizationID, UserID: strconv.FormatInt(userID, 10)},
+		Subject:         entitlement.Subject{OrganizationID: organizationID, UserID: "2"},
 		Revision:        revision,
 		State: entitlement.State{
 			Edition:        entitlement.EditionTeams,
@@ -235,10 +235,10 @@ func TestWithdrawnSeatTakesTheMemberOutOfTheOrganizationsTeams(t *testing.T) {
 	other := provisionedTeam(t, "3", "org_other", "team_other")
 	require.NoError(t, JoinProvisionedTeam(context.Background(), "2", "org_leave", "team_leave"))
 	require.NoError(t, JoinProvisionedTeam(context.Background(), "2", "org_other", "team_other"))
-	applyProjection(t, 2, "org_leave", 1, "active", "active")
+	applyProjection(t, "org_leave", 1, "active", "active")
 	require.True(t, canReadTeamRoot(t, root.ProjectID, &user.User{ID: 2}))
 
-	applyProjection(t, 2, "org_leave", 2, "inactive", "closed")
+	applyProjection(t, "org_leave", 2, "inactive", "closed")
 
 	// DELETE-THE-GUARD: make leaveTeamsOnWithdrawnSeat return nil at once, and
 	// the first two assertions below must fail. NOT RUN on the authoring host,
@@ -256,11 +256,11 @@ func TestSuspendedOrganizationKeepsItsMembersInTheirTeams(t *testing.T) {
 	clearProjections(t)
 	root := provisionedTeam(t, "1", "org_paused", "team_paused")
 	require.NoError(t, JoinProvisionedTeam(context.Background(), "2", "org_paused", "team_paused"))
-	applyProjection(t, 2, "org_paused", 1, "active", "active")
+	applyProjection(t, "org_paused", 1, "active", "active")
 
 	// A suspension keeps the seat active, and the member must find their team
 	// as it was once the organization is active again.
-	applyProjection(t, 2, "org_paused", 2, "active", "suspended")
+	applyProjection(t, "org_paused", 2, "active", "suspended")
 
 	assert.NotNil(t, teamMemberRow(t, root.TeamID, 2), "a suspension removes nobody from a team")
 }
@@ -273,9 +273,9 @@ func TestExpiredOrganizationKeepsItsMembersInTheirTeams(t *testing.T) {
 	clearProjections(t)
 	root := provisionedTeam(t, "1", "org_expired", "team_expired")
 	require.NoError(t, JoinProvisionedTeam(context.Background(), "2", "org_expired", "team_expired"))
-	applyProjection(t, 2, "org_expired", 1, "active", "active")
+	applyProjection(t, "org_expired", 1, "active", "active")
 
-	applyProjection(t, 2, "org_expired", 2, "active", "closed")
+	applyProjection(t, "org_expired", 2, "active", "closed")
 
 	assert.NotNil(t, teamMemberRow(t, root.TeamID, 2), "an expired period removes nobody from a team")
 }
