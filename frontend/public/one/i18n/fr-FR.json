@@ -495,7 +495,7 @@
       "removeFromTeam": "Retirer de l’équipe",
       "removeFromOrganization": "Retirer de l’organisation",
       "removeOrgMemberTitle": "Retirer {name} de l’organisation ?",
-      "removeOrgMemberLead": "Cela retire l’accès à toutes les équipes et à tous les projets de l’organisation.",
+      "removeOrgMemberLead": "Cela retire la personne de toutes les équipes de l’organisation et de leurs projets.",
       "removeOrgMemberText": "Ses tâches restent où elles sont. La place reste payée pour cette période et se libère pour une autre personne.",
       "seats": {
         "inSubscription": "{count} licence dans votre abonnement | {count} licences dans votre abonnement",

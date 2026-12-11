@@ -1328,7 +1328,8 @@ function membersCard(team) {
  * and the route is `DELETE /api/v2/teams/{team}/members/{username}`. "Remove from organization"
  * (BRA-2033) is `POST /v1/organizations/members/removal`: it withdraws the seat, and the fork then
  * takes the person out of every team of the organization. Only the organization administrator
- * sees it. The administrator's own row carries neither, as in the prototype (:1133).
+ * sees it, and not on an external member's row, who holds no seat to withdraw. The administrator's
+ * own row carries neither, as in the prototype (:1133).
  */
 function memberRow(member, teamId) {
   const role = memberRoleBadge(member);
@@ -1347,9 +1348,9 @@ function memberRow(member, teamId) {
       ${isAdministrator ? '' : `<button class="btn small ghost" data-action="remove-member"
         data-username="${esc(member?.username ?? '')}" data-team="${esc(teamId)}"
         data-requires="team-admin write">${tx('organization.teams.remove')}</button>
-      <button class="btn small ghost danger" data-action="remove-org-member"
+      ${role.className === 'external' ? '' : `<button class="btn small ghost danger" data-action="remove-org-member"
         data-user="${esc(memberUserId(member) ?? '')}" data-username="${esc(member?.username ?? '')}"
-        data-team="${esc(teamId)}" data-requires="admin write">${tx('one.org.removeFromOrganization')}</button>`}
+        data-team="${esc(teamId)}" data-requires="admin write">${tx('one.org.removeFromOrganization')}</button>`}`}
     </div>
   </div>`;
 }

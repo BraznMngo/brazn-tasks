@@ -22,12 +22,14 @@ const captured: {render: ((ctx: unknown) => string) | null, actions: Record<stri
 
 const ADMIN = {id: 1, name: 'Ada Admin', username: 'ada', email: 'ada@brazn.one'}
 const MEMBER = {id: 7, name: 'Sebastian Schnur', username: 'sschnur', email: 'sebastian@brazn.one'}
+// On the team roster without an organization seat, so there is no seat to withdraw.
+const EXTERNAL = {id: 9, name: 'Erik Extern', username: 'erik', email: 'erik@example.com'}
 
 const ORGANIZATION = {
 	id: 'org-1',
 	organization_name: 'Brazn GmbH',
 	administrator: {user_id: 1},
-	members: [],
+	members: [{user_id: 1}, {user_id: 7}],
 	teams: [{team_id: 5, name: 'Core', primary: true}],
 }
 
@@ -38,7 +40,7 @@ vi.mock('../../../public/one/app.js', async (importOriginal) => {
 	return {
 		...real,
 		getOrganization: () => ORGANIZATION,
-		getTeamState: () => ({readable: true, team: {members: [ADMIN, MEMBER]}}),
+		getTeamState: () => ({readable: true, team: {members: [ADMIN, MEMBER, EXTERNAL]}}),
 		reloadOrganization,
 		registerView: (name: string, view: {render: (ctx: unknown) => string}) => {
 			if (name === 'settings') captured.render = view.render
@@ -93,9 +95,9 @@ function removeButtons(host: HTMLElement): HTMLElement[] {
 }
 
 describe('BRA-2033 — Remove from organization', () => {
-	it('is offered on a member row, for the organization administrator only, and never on their own row', () => {
+	it('is offered on a member row, for the organization administrator only, never on their own row or an external one', () => {
 		const buttons = removeButtons(teamTab())
-		// MUTATION: dropping the button from memberRow() makes this red.
+		// MUTATION: dropping the button from memberRow(), or its external-row check, makes this red.
 		expect(buttons).toHaveLength(1)
 		expect(norm(buttons[0].textContent)).toBe('Remove from organization')
 		expect(buttons[0].getAttribute('data-user')).toBe('7')
@@ -109,7 +111,7 @@ describe('BRA-2033 — Remove from organization', () => {
 
 		const text = norm(document.getElementById('modalRoot')?.textContent)
 		expect(text).toContain('Remove Sebastian Schnur from the organization?')
-		expect(text).toContain('This removes access to every team and project of the organization.')
+		expect(text).toContain("This removes the person from every team of the organization and from those teams' projects.")
 		expect(text).toContain('The seat stays paid for this period')
 	})
 

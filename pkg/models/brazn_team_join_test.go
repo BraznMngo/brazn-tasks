@@ -264,3 +264,18 @@ func TestSuspendedOrganizationKeepsItsMembersInTheirTeams(t *testing.T) {
 
 	assert.NotNil(t, teamMemberRow(t, root.TeamID, 2), "a suspension removes nobody from a team")
 }
+
+// The expired period is the lookalike: the organization's access closes, but the seat
+// stays active. Deleting the seat half of the guard would take every member of an
+// expired organization out of their teams, and this test is what catches it.
+func TestExpiredOrganizationKeepsItsMembersInTheirTeams(t *testing.T) {
+	seededInstance(t)
+	clearProjections(t)
+	root := provisionedTeam(t, "1", "org_expired", "team_expired")
+	require.NoError(t, JoinProvisionedTeam(context.Background(), "2", "org_expired", "team_expired"))
+	applyProjection(t, 2, "org_expired", 1, "active", "active")
+
+	applyProjection(t, 2, "org_expired", 2, "active", "closed")
+
+	assert.NotNil(t, teamMemberRow(t, root.TeamID, 2), "an expired period removes nobody from a team")
+}

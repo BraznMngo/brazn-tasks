@@ -495,7 +495,7 @@
       "removeFromTeam": "Remove from team",
       "removeFromOrganization": "Remove from organization",
       "removeOrgMemberTitle": "Remove {name} from the organization?",
-      "removeOrgMemberLead": "This removes access to every team and project of the organization.",
+      "removeOrgMemberLead": "This removes the person from every team of the organization and from those teams' projects.",
       "removeOrgMemberText": "Their tasks stay where they are. The seat stays paid for this period and is free for someone else.",
       "seats": {
         "inSubscription": "{count} seat in your subscription | {count} seats in your subscription",

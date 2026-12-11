@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"code.vikunja.io/api/pkg/config"
+	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/modules/brazn/entitlement"
 	"code.vikunja.io/api/pkg/user"
@@ -373,6 +374,9 @@ func ApplyEntitlement(s *xorm.Session, signed *entitlement.Signed, envelope stri
 // organization keeps its seats active, so its members keep their teams and get
 // them back as they were once the organization is active again.
 //
+// Only those rows go. A share made to the person directly and a project they own stay as they
+// are; the confirm text promises the teams and nothing more.
+//
 // It runs in the same session as the revision write, so the stored projection
 // and the team rows cannot disagree, and only when a revision was applied: a
 // replay or an older revision changes nothing here either.
@@ -380,13 +384,37 @@ func leaveTeamsOnWithdrawnSeat(s *xorm.Session, signed *entitlement.Signed, user
 	if signed.State.SeatStatus != "inactive" || signed.State.EffectiveState != "closed" {
 		return nil
 	}
-	teams := builder.Select("team_id").From("brazn_protected_entities").Where(builder.Eq{
+	roots := builder.Select("team_id").From("brazn_protected_entities").Where(builder.Eq{
 		"kind":            string(ProtectedKindTeamRoot),
 		"organization_id": signed.Subject.OrganizationID,
 	})
-	removed, err := s.Where("user_id = ?", userID).In("team_id", teams).Delete(&TeamMember{})
+	teams := []*Team{}
+	if err := s.Join("INNER", "team_members", "team_members.team_id = teams.id").
+		Where("team_members.user_id = ?", userID).
+		In("teams.id", roots).
+		Find(&teams); err != nil {
+		return err
+	}
+	if len(teams) == 0 {
+		return nil
+	}
+	member, err := user.GetUserByID(s, userID)
+	if err != nil && !user.IsErrUserStatusError(err) {
+		return err
+	}
+	ids := make([]int64, 0, len(teams))
+	for _, team := range teams {
+		ids = append(ids, team.ID)
+	}
+	removed, err := s.Where("user_id = ?", userID).In("team_id", ids).Delete(&TeamMember{})
 	if err != nil {
 		return err
+	}
+	// The same event a Remove from the team sends, so the person's task assignments and
+	// subscriptions in the team's projects go too, and the audit log records the removal. There
+	// is no doer: the commercial service decided it, so the audit names the system.
+	for _, team := range teams {
+		events.DispatchOnCommit(s, &TeamMemberRemovedEvent{Team: team, Member: member})
 	}
 	log.Debugf("User %d left %d team(s) of organization %q with the seat withdrawn",
 		userID, removed, signed.Subject.OrganizationID)
