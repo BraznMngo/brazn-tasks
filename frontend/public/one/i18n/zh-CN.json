@@ -493,6 +493,10 @@
       "removeMemberLead": "此操作将取消其团队访问权限。",
       "removeMemberText": "该用户仍然属于此组织，并保留其所属其他团队的访问权限。",
       "removeFromTeam": "从团队中移除",
+      "removeFromOrganization": "从组织中移除",
+      "removeOrgMemberTitle": "要将 {name} 从组织中移除吗？",
+      "removeOrgMemberLead": "此操作将取消其对组织所有团队和项目的访问权限。",
+      "removeOrgMemberText": "该用户的任务将保留在原处。此席位在本期内仍已付费，并可供其他人使用。",
       "seats": {
         "inSubscription": "你的订阅中有 {count} 个席位 | 你的订阅中有 {count} 个席位",
         "afterInvitation": "接受此邀请后共 {count} 个席位 | 接受此邀请后共 {count} 个席位",
@@ -656,6 +660,7 @@
       "invitationRevoked": "邀请已撤销。",
       "adminTransferSubmitted": "管理员转让请求已提交。",
       "organizationRenamed": "组织名称已更改。",
+      "memberRemovedFromOrganization": "已将该用户从组织中移除。",
       "exportDownloaded": "导出文件已下载。",
       "commentUpdated": "评论已更新。"
     },

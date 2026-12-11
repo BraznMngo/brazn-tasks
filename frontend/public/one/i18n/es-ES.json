@@ -493,6 +493,10 @@
       "removeMemberLead": "Esto le quita el acceso al equipo.",
       "removeMemberText": "La persona sigue formando parte de la organización y conserva el acceso a los demás equipos a los que pertenezca.",
       "removeFromTeam": "Quitar del equipo",
+      "removeFromOrganization": "Quitar de la organización",
+      "removeOrgMemberTitle": "¿Quitar a {name} de la organización?",
+      "removeOrgMemberLead": "Esto le quita el acceso a todos los equipos y proyectos de la organización.",
+      "removeOrgMemberText": "Sus tareas se quedan donde están. La plaza sigue pagada durante este periodo y queda libre para otra persona.",
       "seats": {
         "inSubscription": "{count} puesto en tu suscripción | {count} puestos en tu suscripción",
         "afterInvitation": "{count} puesto cuando se acepte esta invitación | {count} puestos cuando se acepte esta invitación",
@@ -656,6 +660,7 @@
       "invitationRevoked": "La invitación se ha revocado.",
       "adminTransferSubmitted": "Se ha enviado la transferencia de administrador.",
       "organizationRenamed": "El nombre de la organización se ha cambiado.",
+      "memberRemovedFromOrganization": "La persona se ha quitado de la organización.",
       "exportDownloaded": "La exportación se ha descargado.",
       "commentUpdated": "El comentario se ha actualizado."
     },

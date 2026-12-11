@@ -27,6 +27,7 @@ import (
 	"code.vikunja.io/api/pkg/modules/brazn/entitlement"
 	"code.vikunja.io/api/pkg/user"
 
+	"xorm.io/builder"
 	"xorm.io/xorm"
 )
 
@@ -304,7 +305,7 @@ func ApplyEntitlement(s *xorm.Session, signed *entitlement.Signed, envelope stri
 	if applied > 0 {
 		log.Debugf("Applied entitlement revision %d for user %d in organization %q",
 			signed.Revision, userID, organization)
-		return nil
+		return leaveTeamsOnWithdrawnSeat(s, signed, userID)
 	}
 
 	row := &EntitlementProjection{}
@@ -328,7 +329,7 @@ func ApplyEntitlement(s *xorm.Session, signed *entitlement.Signed, envelope stri
 		}
 		log.Debugf("Applied the first entitlement revision %d for user %d in organization %q",
 			signed.Revision, userID, organization)
-		return nil
+		return leaveTeamsOnWithdrawnSeat(s, signed, userID)
 	}
 
 	// A live projection under a different organization. Phase 1 has no
@@ -355,6 +356,40 @@ func ApplyEntitlement(s *xorm.Session, signed *entitlement.Signed, envelope stri
 	// indefinitely by resending it.
 	log.Debugf("Entitlement revision %d for user %d changed nothing; the stored anchor is %d",
 		signed.Revision, userID, row.Revision)
+	return nil
+}
+
+// leaveTeamsOnWithdrawnSeat takes a person out of every team of their
+// organization once their seat is withdrawn (BRA-2033).
+//
+// An inactive projection alone does not close the team's shared projects.
+// Ordinary task work runs on stock permissions, and access to the Team root and
+// the Public root comes only from the team_members row (JoinProvisionedTeam), so
+// a removed member kept reading and writing the team's work until this.
+//
+// ONLY THE WITHDRAWN SEAT, seat_status inactive together with effective_state
+// closed. That is what removing a member and erasing an account write, and both
+// are final: a removed person cannot sign up again. A suspended or cancelled
+// organization keeps its seats active, so its members keep their teams and get
+// them back as they were once the organization is active again.
+//
+// It runs in the same session as the revision write, so the stored projection
+// and the team rows cannot disagree, and only when a revision was applied: a
+// replay or an older revision changes nothing here either.
+func leaveTeamsOnWithdrawnSeat(s *xorm.Session, signed *entitlement.Signed, userID int64) error {
+	if signed.State.SeatStatus != "inactive" || signed.State.EffectiveState != "closed" {
+		return nil
+	}
+	teams := builder.Select("team_id").From("brazn_protected_entities").Where(builder.Eq{
+		"kind":            string(ProtectedKindTeamRoot),
+		"organization_id": signed.Subject.OrganizationID,
+	})
+	removed, err := s.Where("user_id = ?", userID).In("team_id", teams).Delete(&TeamMember{})
+	if err != nil {
+		return err
+	}
+	log.Debugf("User %d left %d team(s) of organization %q with the seat withdrawn",
+		userID, removed, signed.Subject.OrganizationID)
 	return nil
 }
 

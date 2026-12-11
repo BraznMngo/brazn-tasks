@@ -493,6 +493,10 @@
       "removeMemberLead": "Damit entfällt der Zugriff auf das Team.",
       "removeMemberText": "Die Person bleibt Teil der Organisation und behält den Zugriff auf alle anderen Teams, denen sie angehört.",
       "removeFromTeam": "Aus dem Team entfernen",
+      "removeFromOrganization": "Aus der Organisation entfernen",
+      "removeOrgMemberTitle": "{name} aus der Organisation entfernen?",
+      "removeOrgMemberLead": "Damit entfällt der Zugriff auf alle Teams und Projekte der Organisation.",
+      "removeOrgMemberText": "Die Aufgaben der Person bleiben, wo sie sind. Der Platz bleibt für diesen Zeitraum bezahlt und ist für eine andere Person frei.",
       "seats": {
         "inSubscription": "{count} Sitzplatz in eurem Abonnement | {count} Sitzplätze in eurem Abonnement",
         "afterInvitation": "{count} Sitzplatz, sobald diese Einladung angenommen wird | {count} Sitzplätze, sobald diese Einladung angenommen wird",
@@ -664,6 +668,7 @@
       "invitationRevoked": "Die Einladung wurde zurückgezogen.",
       "adminTransferSubmitted": "Die Übergabe der Administratorrolle wurde eingereicht.",
       "organizationRenamed": "Der Name der Organisation wurde geändert.",
+      "memberRemovedFromOrganization": "Die Person wurde aus der Organisation entfernt.",
       "exportDownloaded": "Der Export wurde heruntergeladen.",
       "commentUpdated": "Der Kommentar wurde aktualisiert."
     },

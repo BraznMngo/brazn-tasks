@@ -493,6 +493,10 @@
       "removeMemberLead": "このチームへのアクセス権がなくなります。",
       "removeMemberText": "このユーザーは組織のメンバーのままで、所属している他のチームへのアクセス権も保持します。",
       "removeFromTeam": "チームから削除",
+      "removeFromOrganization": "組織から削除",
+      "removeOrgMemberTitle": "{name} を組織から削除しますか？",
+      "removeOrgMemberLead": "組織のすべてのチームとプロジェクトへのアクセス権がなくなります。",
+      "removeOrgMemberText": "このユーザーのタスクはそのまま残ります。シートは今期の支払い済みのままで、別のユーザーが使えるようになります。",
       "seats": {
         "inSubscription": "サブスクリプションのライセンス {count} 件 | サブスクリプションのライセンス {count} 件",
         "afterInvitation": "この招待が承諾されると、ライセンス {count} 件 | この招待が承諾されると、ライセンス {count} 件",
@@ -656,6 +660,7 @@
       "invitationRevoked": "招待を取り消しました。",
       "adminTransferSubmitted": "管理者の移譲を申請しました。",
       "organizationRenamed": "組織名を変更しました。",
+      "memberRemovedFromOrganization": "組織から削除しました。",
       "exportDownloaded": "エクスポートをダウンロードしました。",
       "commentUpdated": "コメントを更新しました。"
     },

@@ -493,6 +493,10 @@
       "removeMemberLead": "This removes team access.",
       "removeMemberText": "The person remains part of the organization and keeps access to any other teams they belong to.",
       "removeFromTeam": "Remove from team",
+      "removeFromOrganization": "Remove from organization",
+      "removeOrgMemberTitle": "Remove {name} from the organization?",
+      "removeOrgMemberLead": "This removes access to every team and project of the organization.",
+      "removeOrgMemberText": "Their tasks stay where they are. The seat stays paid for this period and is free for someone else.",
       "seats": {
         "inSubscription": "{count} seat in your subscription | {count} seats in your subscription",
         "afterInvitation": "{count} seat once this invitation is accepted | {count} seats once this invitation is accepted",
@@ -664,6 +668,7 @@
       "invitationRevoked": "The invitation was revoked.",
       "adminTransferSubmitted": "The administrator transfer was submitted.",
       "organizationRenamed": "The organization's name was changed.",
+      "memberRemovedFromOrganization": "The person was removed from the organization.",
       "exportDownloaded": "The export was downloaded.",
       "commentUpdated": "The comment was updated."
     },

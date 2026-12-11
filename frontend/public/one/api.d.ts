@@ -477,7 +477,7 @@ export function inviteOrganizationMember(
 /** Body is `{invitation_id}` and nothing else — no idempotency key. */
 export function acceptOrganizationInvitation(body: Record<string, any>): Promise<CommercialResult>
 /**
- * Available but deliberately not surfaced by the page (ruling C8.2).
+ * Surfaced as "Remove from organization" on the members card (BRA-2033).
  * Body is `{organization_id, member_user_id}` and nothing else — no key.
  */
 export function removeOrganizationMember(body: Record<string, any>): Promise<CommercialResult>
