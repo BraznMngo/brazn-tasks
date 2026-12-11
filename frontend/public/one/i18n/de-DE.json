@@ -473,7 +473,7 @@
       "organizationMembers": "Mitglieder der Organisation",
       "noOrganizationMembers": "Keine Mitglieder der Organisation verfügbar.",
       "findExternal": "Jemanden außerhalb deiner Organisation finden",
-      "findExternalHint": "Geben Sie eine vollständige E-Mail-Adresse oder den genauen Benutzernamen ein. Die E-Mail-Suche funktioniert für Administratoren, ohne dass die Person sich auffindbar gemacht hat.",
+      "findExternalHint": "Gib eine vollständige E-Mail-Adresse oder den genauen Benutzernamen ein. Die E-Mail-Suche funktioniert für Administratoren, ohne dass die Person sich auffindbar gemacht hat.",
       "searchPlaceholder": "Vollständiger Benutzername oder E-Mail-Adresse",
       "noExternalMatch": "Keine genaue Übereinstimmung außerhalb der Organisation gefunden.",
       "inTeam": "Im Team",

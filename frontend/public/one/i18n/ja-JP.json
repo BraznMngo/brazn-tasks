@@ -535,8 +535,8 @@
       "existingUserExternalNote": "外部メンバーは組織のシートを使わずにチームへアクセスできます。",
       "inviteDifferentEmail": "別のメールを使う",
       "pendingInvitationsListed": "この組織の保留中の招待です。",
-      "invitePendingAnonymous": "招待した人 ({id}…)",
-      "youAreMemberBadge": "メンバー参加中"
+      "invitePendingAnonymous": "招待された人 ({id}…)",
+      "youAreMemberBadge": "メンバーです"
     },
     "join": {
       "title": "招待が届いています",

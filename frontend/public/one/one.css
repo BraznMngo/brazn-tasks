@@ -719,8 +719,8 @@ a.btn{color:inherit;text-decoration:none}
    matching reason (app.js, `identityBlock`): a full-width line after a FIRST child would break
    the row between the button and the avatar instead of falling underneath the whole block. */
 .section-head,.settings-heading,.prop-head,.member-actions,.modal-foot,.task-head-actions,.task-kicker,.task-footer,.one-identity{flex-wrap:wrap}
-.settings-heading>.is-refused{flex:1 1 100%}
-.settings-heading>.is-refused .refusal-text{text-align:end}
+.settings-heading>div.is-refused{flex:1 1 100%}
+.settings-heading>div.is-refused .refusal-text{text-align:end}
 .section-head>div:first-child,.settings-heading>div:first-child,.prop-head-left,.row-grow{min-inline-size:0}
 
 @media(max-width:900px){
@@ -736,12 +736,12 @@ a.btn{color:inherit;text-decoration:none}
 }
 @media(max-width:600px){
   /* Phone width: member actions go under the name, the team picker takes the whole line,
-     and modal buttons share the footer evenly (BRA-2033). */
+     and a two-button modal footer shares its width evenly (BRA-2033). */
   .member-row{grid-template-columns:38px minmax(0,1fr)}
   .member-actions{grid-column:2/-1;justify-content:flex-start}
-  .section-head>div:last-child{inline-size:100%}
+  .section-head>div:last-child:has(.team-selector){inline-size:100%}
   .team-selector{inline-size:100%;flex:1 1 100%}
-  .modal-foot>.btn{flex:1 1 auto}
+  .modal-foot>.btn:first-child:nth-last-child(2),.modal-foot>.btn:last-child:nth-child(2){flex:1 1 auto}
   .task-head{grid-template-columns:1fr}
   .task-head-actions{justify-content:flex-start}
   .prop-grid,.prop-grid.two,.data-actions{grid-template-columns:1fr}
