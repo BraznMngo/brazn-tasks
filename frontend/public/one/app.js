@@ -161,7 +161,7 @@ export const DENY_MESSAGE_KEY = Object.freeze({
   [DENY.WRITE_RESTRICTED]: null,
   [DENY.TEAM_UNREADABLE]: 'one.deny.rosterUnavailable',
   [DENY.NO_TEAM]: 'one.deny.noTeams',
-  [DENY.TEAM_NOT_ADMIN]: 'one.deny.notAdministrator',
+  [DENY.TEAM_NOT_ADMIN]: 'one.deny.notTeamAdministrator',
   [DENY.UNKNOWN_GATE]: 'one.deny.noRoute',
   [DENY.NO_ROUTE]: 'one.deny.noRoute',
   [DENY.COMMERCIAL]: 'one.deny.commercial',

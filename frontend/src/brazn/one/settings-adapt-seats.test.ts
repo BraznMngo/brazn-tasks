@@ -245,7 +245,8 @@ async function pressTimes(label: string, times: number): Promise<void> {
 const shows = (n: number) => `− ${n} + ${ADAPT()}`
 
 const DECREASE = () => t(k('one', 'org', 'seats', 'decrease'))
-const inSubscription = (count: number) => t(k('one', 'org', 'seats', 'inSubscription'), {count})
+// BRA-2033: the confirm names the change, from the purchased number to the new one.
+const changeFromTo = (from: number, to: number) => t(k('one', 'org', 'seats', 'changeFromTo'), {from, to})
 
 /* ------------------------------------------------------------------ *
  * Decrease.
@@ -270,7 +271,7 @@ describe('BRA-1636 item 4 — reducing seats', () => {
 		await press(button(ADAPT()))
 		// A decrease moves no money, so there is no quote to ask for.
 		expect(requests()).toHaveLength(0)
-		expect(modalText()).toContain(inSubscription(3))
+		expect(modalText()).toContain(changeFromTo(5, 3))
 		// MUTATION: dropping `one.org.seats.decrease` from the decrease confirm makes this red.
 		expect(modalText()).toContain(DECREASE())
 		// The ticket requires these facts in plain words. Loose patterns, not frozen copy.
@@ -396,7 +397,7 @@ describe('BRA-1636 item 4 — adding seats', () => {
 
 		expect(requests()).toHaveLength(1)
 		expect(requests()[0]?.url).toBe(`${ORIGIN}/v1/organizations/seats/quote?organization_id=org-1&seats=8`)
-		expect(modalText()).toContain(inSubscription(8))
+		expect(modalText()).toContain(changeFromTo(5, 8))
 		expect(modalText()).toContain(t(k('one', 'org', 'seats', 'prorationDue'), {amount: '€12.34'}))
 		expect(modalText()).not.toContain(t(k('one', 'org', 'seats', 'nothingNow')))
 		expect(modalText()).not.toContain(DECREASE())
@@ -418,7 +419,7 @@ describe('BRA-1636 item 4 — adding seats', () => {
 		enqueue(json({organization_id: 'org-1', seats: 5, seats_after: 6, proration: null}))
 		await press(button(ADAPT()))
 
-		expect(modalText()).toContain(inSubscription(6))
+		expect(modalText()).toContain(changeFromTo(5, 6))
 		// MUTATION: dropping `one.org.seats.nothingNow` from the increase confirm makes this red.
 		expect(modalText()).toContain(t(k('one', 'org', 'seats', 'nothingNow')))
 		expect(modalText()).not.toMatch(anyValue(k('one', 'org', 'seats', 'prorationDue')))

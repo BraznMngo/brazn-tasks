@@ -75,7 +75,7 @@ describe('BRA-2033 — the Billing link', () => {
 	})
 
 	it('draws no link when this instance publishes no billing address', () => {
-		// MUTATION: removing the `url === null` return draws a link to "null", and this goes red.
+		// MUTATION: removing the `url === null` return draws a link with an empty href, and this goes red.
 		expect(billingLinks()).toHaveLength(0)
 	})
 })

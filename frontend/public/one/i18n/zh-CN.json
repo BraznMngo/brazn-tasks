@@ -483,11 +483,11 @@
       "inviteEmailPlaceholder": "name{'@'}example.com",
       "inviteSeatNotice": "该邀请会立即为 {team} 预留一个席位。",
       "sendInvitation": "发送邀请",
-      "pendingInvitations": "待加入的新成员",
+      "pendingInvitations": "待处理的邀请",
       "invitePending": "邀请待处理",
       "seatReserved": "已预留席位",
       "subscriptionActionRequired": "订阅需要你处理",
-      "noPendingInvitations": "此团队没有待处理的邀请。",
+      "noPendingInvitations": "本组织没有待处理的邀请。",
       "revoke": "撤销",
       "removeMemberTitle": "要将 {name} 从 {team} 中移除吗？",
       "removeMemberLead": "此操作将取消其团队访问权限。",
@@ -516,7 +516,8 @@
         "nextInvoiceBeta": "测试期间没有安排账单。开放购买后，第一张账单为 {amount}。",
         "nextInvoiceAwaiting": "目前还没有安排账单。第一张账单（{amount}）会在你付款时开具。",
         "nextInvoiceNotCharged": "你的组织无需付费。",
-        "costUnreadable": "目前无法读取费用和下一张账单。请稍后再试。"
+        "costUnreadable": "目前无法读取费用和下一张账单。请稍后再试。",
+        "changeFromTo": "席位数从 {from} 变为 {to}。"
       },
       "tile": {
         "privateKind": "私人",
@@ -533,8 +534,9 @@
       "existingUserText": " 只有还没有 ONE 账户的人才需要邀请。请把此用户添加到团队。此用户会作为外部成员加入。",
       "existingUserExternalNote": "外部成员可获得团队访问权限，但不占用组织席位。",
       "inviteDifferentEmail": "使用其他邮箱",
-      "pendingInvitationsListed": "本组织的待处理邀请。刷新会从服务器更新列表。",
-      "invitePendingAnonymous": "邀请 {id}…"
+      "pendingInvitationsListed": "本组织的待处理邀请。",
+      "invitePendingAnonymous": "受邀人 ({id}…)",
+      "youAreMemberBadge": "你是成员"
     },
     "join": {
       "title": "你收到一份邀请",
@@ -586,7 +588,8 @@
       "taskMove": "在项目之间移动任务属于 ONE Teams。",
       "forkForbidden": "你没有权限在此执行该操作。未做任何更改。",
       "forkNotFound": "我们找不到该内容。未做任何更改。",
-      "forkConflict": "该操作与当前状态不符，未做任何更改。"
+      "forkConflict": "该操作与当前状态不符，未做任何更改。",
+      "notTeamAdministrator": "只有团队管理员才能更改此项。"
     },
     "commercial": {
       "notAuthenticated": "订阅服务未能确认你的登录状态，未做任何更改。",
@@ -689,7 +692,7 @@
       },
       "showPassword": "显示密码",
       "hidePassword": "隐藏密码",
-    "language": "语言"
+      "language": "语言"
     },
     "password": {
       "working": "处理中…",

@@ -211,7 +211,7 @@
       "fewer": "Ein Sitzplatz weniger",
       "more": "Ein Sitzplatz mehr",
       "lowestFloor": "Weniger als {count} Sitzplätze geht nicht.",
-      "lowestTeams": "Eure Teams brauchen mindestens {count} Sitzplätze.",
+      "lowestTeams": "Deine Teams brauchen mindestens {count} Sitzplätze.",
       "lowestMembers": "{count} Personen nutzen gerade einen Sitzplatz. Entferne zuerst Mitglieder, um weiter zu verringern.",
       "highest": "Mehr als {count} Sitzplätze geht nicht.",
       "explanation": "Ein Sitzplatz wird wieder frei, sobald jemand entfernt wird. Eine Einladung belegt keinen Sitzplatz. Wenn die Person beitritt, nimmt sie einen freien Sitzplatz, oder es kommt ein neuer für sie dazu."
@@ -221,15 +221,15 @@
       "namePlaceholder": "Teamname",
       "remove": "Entfernen",
       "capped": {
-        "title": "Ihr habt so viele Teams, wie eure Sitzplätze erlauben.",
+        "title": "Du hast so viele Teams, wie deine Sitzplätze erlauben.",
         "text": "Ein weiteres Team braucht {seats} gekaufte Sitzplätze. Ein Zukauf erhöht die Kapazität sofort, sonst ändert sich nichts.",
-        "unknown": "Wir können nicht lesen, wie viele Sitzplätze ihr gekauft habt, und können deshalb kein weiteres Team anlegen lassen. An eurer Organisation hat sich nichts geändert, und es kommt von selbst zurück."
+        "unknown": "Wir können nicht lesen, wie viele Sitzplätze du gekauft hast, und können deshalb kein weiteres Team anlegen lassen. An deiner Organisation hat sich nichts geändert, und es kommt von selbst zurück."
       }
     },
     "administration": {
       "current": "Organisationsadministrator",
       "transfer": {
-        "text": "Wer die Organisation verwaltet, wird von dem Dienst geführt, den ihr bezahlt. Die Übergabe passiert dort und wirkt hier. Du verlierst jede Verwaltungsmöglichkeit in dem Moment, in dem sie abgeschlossen ist, und kannst die Rolle nicht selbst zurückholen.",
+        "text": "Wer die Organisation verwaltet, wird von dem Dienst geführt, den du bezahlst. Die Übergabe passiert dort und wirkt hier. Du verlierst jede Verwaltungsmöglichkeit in dem Moment, in dem sie abgeschlossen ist, und kannst die Rolle nicht selbst zurückholen.",
         "action": "Rolle übergeben"
       }
     },
@@ -237,8 +237,8 @@
       "name": "Organisation"
     },
     "unavailable": {
-      "title": "Wir können euer Abonnement gerade nicht lesen.",
-      "text": "Das liegt an uns und nicht an euch, und an eurer Organisation hat sich nichts geändert. Mitglieder, Teams und Aufgaben funktionieren weiter. Nur die Seiten, die davon abhängen, was ihr bezahlt habt, sind nicht verfügbar, und sie kommen von selbst zurück."
+      "title": "Wir können dein Abonnement gerade nicht lesen.",
+      "text": "Das liegt an uns und nicht an dir, und an deiner Organisation hat sich nichts geändert. Mitglieder, Teams und Aufgaben funktionieren weiter. Nur die Seiten, die davon abhängen, was du bezahlt hast, sind nicht verfügbar, und sie kommen von selbst zurück."
     },
     "stale": {
       "title": "Diese Seite war beim Laden richtig und ist es jetzt nicht mehr.",
@@ -460,7 +460,7 @@
       "renameOrgAria": "Namen der Organisation bearbeiten",
       "renameTeamAria": "Namen von {team} bearbeiten",
       "renameOrgTitle": "Name der Organisation",
-      "nameUnknown": "Der Name eurer Organisation ist hier noch nicht hinterlegt.",
+      "nameUnknown": "Der Name deiner Organisation ist hier noch nicht hinterlegt.",
       "yourProjects": "Deine Projekte",
       "administratorText": "Der Administrator kann Teams, Mitglieder, Sitzplätze und die Einstellungen der Organisation verwalten.",
       "membersSubtitle": "Verwalte, wer zu diesem Team gehört.",
@@ -472,7 +472,7 @@
       "teamNameExample": "z. B. Produkt",
       "organizationMembers": "Mitglieder der Organisation",
       "noOrganizationMembers": "Keine Mitglieder der Organisation verfügbar.",
-      "findExternal": "Jemanden außerhalb eurer Organisation finden",
+      "findExternal": "Jemanden außerhalb deiner Organisation finden",
       "findExternalHint": "Geben Sie eine vollständige E-Mail-Adresse oder den genauen Benutzernamen ein. Die E-Mail-Suche funktioniert für Administratoren, ohne dass die Person sich auffindbar gemacht hat.",
       "searchPlaceholder": "Vollständiger Benutzername oder E-Mail-Adresse",
       "noExternalMatch": "Keine genaue Übereinstimmung außerhalb der Organisation gefunden.",
@@ -483,11 +483,11 @@
       "inviteEmailPlaceholder": "name{'@'}example.com",
       "inviteSeatNotice": "Die Einladung reserviert sofort einen Sitzplatz für {team}.",
       "sendInvitation": "Einladung senden",
-      "pendingInvitations": "Ausstehende neue Mitglieder",
+      "pendingInvitations": "Ausstehende Einladungen",
       "invitePending": "Einladung ausstehend",
       "seatReserved": "Sitzplatz reserviert",
-      "subscriptionActionRequired": "Euer Abonnement erfordert eine Aktion.",
-      "noPendingInvitations": "Keine ausstehenden Einladungen für dieses Team.",
+      "subscriptionActionRequired": "Dein Abonnement erfordert eine Aktion.",
+      "noPendingInvitations": "Keine ausstehenden Einladungen für diese Organisation.",
       "revoke": "Zurückziehen",
       "removeMemberTitle": "{name} aus {team} entfernen?",
       "removeMemberLead": "Damit entfällt der Zugriff auf das Team.",
@@ -499,7 +499,7 @@
       "removeOrgMemberLead": "Damit wird die Person aus allen Teams der Organisation und aus deren Projekten entfernt.",
       "removeOrgMemberText": "Die Aufgaben der Person bleiben, wo sie sind. Der Platz bleibt für diesen Zeitraum bezahlt und ist für eine andere Person frei.",
       "seats": {
-        "inSubscription": "{count} Sitzplatz in eurem Abonnement | {count} Sitzplätze in eurem Abonnement",
+        "inSubscription": "{count} Sitzplatz in deinem Abonnement | {count} Sitzplätze in deinem Abonnement",
         "afterInvitation": "{count} Sitzplatz, sobald diese Einladung angenommen wird | {count} Sitzplätze, sobald diese Einladung angenommen wird",
         "required": "{count} Sitzplatz erforderlich | {count} Sitzplätze erforderlich",
         "members": "{count} Mitglied | {count} Mitglieder",
@@ -516,7 +516,8 @@
         "nextInvoiceBeta": "Während der Beta ist keine Rechnung geplant. Die erste Rechnung beträgt {amount}, sobald der Kauf möglich ist.",
         "nextInvoiceAwaiting": "Noch ist keine Rechnung geplant. Die erste Rechnung über {amount} wird bei der Zahlung erstellt.",
         "nextInvoiceNotCharged": "Für diese Organisation fallen keine Kosten an.",
-        "costUnreadable": "Die Kosten und die nächste Rechnung können gerade nicht gelesen werden. Bitte später erneut versuchen."
+        "costUnreadable": "Die Kosten und die nächste Rechnung können gerade nicht gelesen werden. Bitte später erneut versuchen.",
+        "changeFromTo": "Die Sitzplätze ändern sich von {from} auf {to}."
       },
       "tile": {
         "privateKind": "Privat",
@@ -533,8 +534,9 @@
       "existingUserText": " Einladungen sind für Personen, die noch kein ONE-Konto haben. Füge diese Person dem Team hinzu. Sie wird externes Mitglied.",
       "existingUserExternalNote": "Externe Mitglieder erhalten Teamzugang, ohne einen Organisationsplatz zu belegen.",
       "inviteDifferentEmail": "Andere E-Mail verwenden",
-      "pendingInvitationsListed": "Ausstehende Einladungen für diese Organisation. Neu laden aktualisiert die Liste vom Server.",
-      "invitePendingAnonymous": "Einladung {id}…"
+      "pendingInvitationsListed": "Ausstehende Einladungen für diese Organisation.",
+      "invitePendingAnonymous": "Eingeladene Person ({id}…)",
+      "youAreMemberBadge": "Du bist Mitglied"
     },
     "join": {
       "title": "Du wurdest eingeladen",
@@ -586,7 +588,8 @@
       "taskMove": "Das Verschieben von Aufgaben zwischen Projekten gehört zu ONE Teams.",
       "forkForbidden": "Das darfst du hier nicht. Es wurde nichts geändert.",
       "forkNotFound": "Wir haben das nicht gefunden. Es wurde nichts geändert.",
-      "forkConflict": "Das passt nicht zum aktuellen Stand. Es wurde nichts geändert."
+      "forkConflict": "Das passt nicht zum aktuellen Stand. Es wurde nichts geändert.",
+      "notTeamAdministrator": "Das kann nur ein Teamadministrator ändern."
     },
     "commercial": {
       "notice": {
@@ -612,7 +615,7 @@
       "stillAdministrator": "Diese Person verwaltet die Organisation noch. Übergib zuerst die Administratorrolle, danach kannst du die Person entfernen.",
       "notAdmitted": "Die Anfrage wurde genehmigt, aber niemand hat einen Sitzplatz bekommen. Sie ist weiterhin offen, du kannst sie also erneut genehmigen, sobald die Ursache behoben ist.",
       "belowUsers": "Das sind weniger Sitzplätze, als gerade belegt sind. Entferne zuerst Mitglieder und verringere danach die Zahl der Sitzplätze.",
-      "belowActiveTeams": "Das sind weniger Sitzplätze, als eure bestehenden Teams brauchen. Es wurde nichts geändert."
+      "belowActiveTeams": "Das sind weniger Sitzplätze, als deine bestehenden Teams brauchen. Es wurde nichts geändert."
     },
     "error": {
       "loadFailed": "Diese Seite konnte nicht geladen werden.",
@@ -665,7 +668,7 @@
       "colorUpdated": "Die Farbe der Aufgabe wurde aktualisiert.",
       "seatsChanged": "Die Zahl der Sitzplätze wurde geändert.",
       "invitationSent": "Einladung verschickt.",
-      "alreadyMember": "Diese Person ist bereits in eurer Organisation. Es wurde nichts verschickt und kein Sitzplatz belegt.",
+      "alreadyMember": "Diese Person ist bereits in deiner Organisation. Es wurde nichts verschickt und kein Sitzplatz belegt.",
       "invitationRevoked": "Die Einladung wurde zurückgezogen.",
       "adminTransferSubmitted": "Die Übergabe der Administratorrolle wurde eingereicht.",
       "organizationRenamed": "Der Name der Organisation wurde geändert.",
@@ -697,7 +700,7 @@
       },
       "showPassword": "Passwort anzeigen",
       "hidePassword": "Passwort verbergen",
-    "language": "Sprache"
+      "language": "Sprache"
     },
     "password": {
       "working": "Einen Moment…",
