@@ -483,17 +483,18 @@
       "inviteEmailPlaceholder": "name{'@'}example.com",
       "inviteSeatNotice": "招待を送信した時点で、{team} のライセンスを1件確保します。",
       "sendInvitation": "招待を送信",
-      "pendingInvitations": "保留中の新規メンバー",
+      "pendingInvitations": "保留中の招待",
       "invitePending": "招待保留中",
       "seatReserved": "ライセンス確保済み",
       "subscriptionActionRequired": "サブスクリプションの対応が必要",
-      "noPendingInvitations": "このチームに保留中の招待はありません。",
+      "noPendingInvitations": "この組織に保留中の招待はありません。",
       "revoke": "取り消し",
       "removeMemberTitle": "{name} を {team} から削除しますか？",
       "removeMemberLead": "このチームへのアクセス権がなくなります。",
       "removeMemberText": "このユーザーは組織のメンバーのままで、所属している他のチームへのアクセス権も保持します。",
       "removeFromTeam": "チームから削除",
       "removeFromOrganization": "組織から削除",
+      "billing": "請求",
       "removeOrgMemberTitle": "{name} を組織から削除しますか？",
       "removeOrgMemberLead": "組織のすべてのチームと、それらのチームのプロジェクトから削除されます。",
       "removeOrgMemberText": "このユーザーのタスクはそのまま残ります。シートは今期の支払い済みのままで、別のユーザーが使えるようになります。",
@@ -515,7 +516,8 @@
         "nextInvoiceBeta": "ベータ期間中は請求書の予定はありません。購入が始まると、最初の請求書は {amount} になります。",
         "nextInvoiceAwaiting": "まだ請求書の予定はありません。最初の請求書（{amount}）はお支払い時に発行されます。",
         "nextInvoiceNotCharged": "この組織には料金がかかりません。",
-        "costUnreadable": "現在、料金と次回の請求書を読み込めません。しばらくしてからもう一度お試しください。"
+        "costUnreadable": "現在、料金と次回の請求書を読み込めません。しばらくしてからもう一度お試しください。",
+        "changeFromTo": "ライセンス数が {from} から {to} に変わります。"
       },
       "tile": {
         "privateKind": "プライベート",
@@ -532,8 +534,9 @@
       "existingUserText": " 招待が必要なのは、まだ ONE アカウントを持っていない人だけです。この人をチームに追加してください。外部メンバーとして参加します。",
       "existingUserExternalNote": "外部メンバーは組織のシートを使わずにチームへアクセスできます。",
       "inviteDifferentEmail": "別のメールを使う",
-      "pendingInvitationsListed": "この組織の保留中の招待です。再読み込みでサーバーから一覧を更新します。",
-      "invitePendingAnonymous": "招待 {id}…"
+      "pendingInvitationsListed": "この組織の保留中の招待です。",
+      "invitePendingAnonymous": "招待された人 ({id}…)",
+      "youAreMemberBadge": "メンバーです"
     },
     "join": {
       "title": "招待が届いています",
@@ -585,7 +588,8 @@
       "taskMove": "プロジェクト間のタスク移動は ONE Teams の機能です。",
       "forkForbidden": "ここではこの操作を行う権限がありません。何も変更されていません。",
       "forkNotFound": "対象が見つかりませんでした。何も変更されていません。",
-      "forkConflict": "この操作は現在の状態では実行できないため、何も変更されていません。"
+      "forkConflict": "この操作は現在の状態では実行できないため、何も変更されていません。",
+      "notTeamAdministrator": "これを変更できるのはチーム管理者だけです。"
     },
     "commercial": {
       "notAuthenticated": "サブスクリプションサービスがセッションを受け付けなかったため、何も変更されていません。",
@@ -688,7 +692,7 @@
       },
       "showPassword": "パスワードを表示",
       "hidePassword": "パスワードを非表示",
-    "language": "言語"
+      "language": "言語"
     },
     "password": {
       "working": "処理しています…",

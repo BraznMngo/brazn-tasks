@@ -483,17 +483,18 @@
       "inviteEmailPlaceholder": "nom{'@'}exemple.com",
       "inviteSeatNotice": "L’invitation réserve immédiatement une licence pour {team}.",
       "sendInvitation": "Envoyer l’invitation",
-      "pendingInvitations": "Nouveaux membres en attente",
+      "pendingInvitations": "Invitations en attente",
       "invitePending": "Invitation en attente",
       "seatReserved": "Licence réservée",
       "subscriptionActionRequired": "Action requise sur l’abonnement",
-      "noPendingInvitations": "Aucune invitation en attente pour cette équipe.",
+      "noPendingInvitations": "Aucune invitation en attente pour cette organisation.",
       "revoke": "Révoquer",
       "removeMemberTitle": "Retirer {name} de {team} ?",
       "removeMemberLead": "Cela retire l’accès à l’équipe.",
       "removeMemberText": "La personne reste membre de l’organisation et conserve l’accès aux autres équipes dont elle fait partie.",
       "removeFromTeam": "Retirer de l’équipe",
       "removeFromOrganization": "Retirer de l’organisation",
+      "billing": "Facturation",
       "removeOrgMemberTitle": "Retirer {name} de l’organisation ?",
       "removeOrgMemberLead": "Cela retire la personne de toutes les équipes de l’organisation et de leurs projets.",
       "removeOrgMemberText": "Ses tâches restent où elles sont. La place reste payée pour cette période et se libère pour une autre personne.",
@@ -515,7 +516,8 @@
         "nextInvoiceBeta": "Aucune facture n’est prévue pendant la bêta. La première facture sera de {amount} dès l’ouverture des achats.",
         "nextInvoiceAwaiting": "Aucune facture n’est encore prévue. La première facture, de {amount}, est émise lors de votre paiement.",
         "nextInvoiceNotCharged": "Votre organisation n’est pas facturée.",
-        "costUnreadable": "Le coût et la prochaine facture ne peuvent pas être lus pour le moment. Réessayez plus tard."
+        "costUnreadable": "Le coût et la prochaine facture ne peuvent pas être lus pour le moment. Réessayez plus tard.",
+        "changeFromTo": "Les licences passent de {from} à {to}."
       },
       "tile": {
         "privateKind": "Privé",
@@ -532,8 +534,9 @@
       "existingUserText": " Les invitations sont réservées aux personnes qui n’ont pas encore de compte ONE. Ajoutez cette personne à l’équipe. Elle devient membre externe.",
       "existingUserExternalNote": "Les membres externes ont accès à l’équipe sans prendre de siège d’organisation.",
       "inviteDifferentEmail": "Utiliser une autre adresse",
-      "pendingInvitationsListed": "Invitations en attente pour cette organisation. Recharger actualise la liste depuis le serveur.",
-      "invitePendingAnonymous": "Invitation {id}…"
+      "pendingInvitationsListed": "Invitations en attente pour cette organisation.",
+      "invitePendingAnonymous": "Personne invitée ({id}…)",
+      "youAreMemberBadge": "Vous êtes membre"
     },
     "join": {
       "title": "Vous avez reçu une invitation",
@@ -585,7 +588,8 @@
       "taskMove": "Le déplacement de tâches entre projets fait partie de ONE Teams.",
       "forkForbidden": "Vous n’êtes pas autorisé·e à faire cela ici. Rien n’a été modifié.",
       "forkNotFound": "Nous n’avons pas trouvé cet élément. Rien n’a été modifié.",
-      "forkConflict": "Cela ne correspond pas à l’état actuel. Rien n’a été modifié."
+      "forkConflict": "Cela ne correspond pas à l’état actuel. Rien n’a été modifié.",
+      "notTeamAdministrator": "Seul un administrateur de l’équipe peut modifier ceci."
     },
     "commercial": {
       "notAuthenticated": "Le service d’abonnement n’a pas accepté votre session. Rien n’a été modifié.",
@@ -688,7 +692,7 @@
       },
       "showPassword": "Afficher le mot de passe",
       "hidePassword": "Masquer le mot de passe",
-    "language": "Langue"
+      "language": "Langue"
     },
     "password": {
       "working": "Un instant…",

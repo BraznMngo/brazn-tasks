@@ -235,7 +235,8 @@ describe('QA BRA-1636 item 4 — acceptance: decrease 5 → 3 with 3 members', (
 		// MUTATION: showing `one.org.seats.nothingNow` instead of `one.org.seats.decrease` on a
 		// decrease makes this red.
 		expect(modalText()).toContain(t(k('one', 'org', 'seats', 'decrease')))
-		expect(modalText()).toContain(t(k('one', 'org', 'seats', 'inSubscription'), {count: 3}))
+		// BRA-2033: the confirm names the change, from the purchased number to the new one.
+		expect(modalText()).toContain(t(k('one', 'org', 'seats', 'changeFromTo'), {from: 5, to: 3}))
 
 		enqueue(json({organization_id: 'org-qa', outcome: 'changed', seats: 3, previous_seats: 5, users: 3, active_teams: 1}))
 		fixture.afterReload = org(3, 3, 1)

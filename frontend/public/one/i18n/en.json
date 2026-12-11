@@ -182,7 +182,7 @@
       "success": "The team was successfully created."
     },
     "edit": {
-      "members": "Team Members",
+      "members": "Team members",
       "addUser": "Add to team",
       "success": "The team was successfully updated.",
       "userAddedSuccess": "The team member was successfully added.",
@@ -483,17 +483,18 @@
       "inviteEmailPlaceholder": "name{'@'}example.com",
       "inviteSeatNotice": "The invitation reserves one seat immediately for {team}.",
       "sendInvitation": "Send invitation",
-      "pendingInvitations": "Pending New Members",
+      "pendingInvitations": "Pending invitations",
       "invitePending": "Invitation pending",
       "seatReserved": "Seat reserved",
       "subscriptionActionRequired": "Subscription action required",
-      "noPendingInvitations": "No pending invitations for this team.",
+      "noPendingInvitations": "No pending invitations for this organization.",
       "revoke": "Revoke",
       "removeMemberTitle": "Remove {name} from {team}?",
       "removeMemberLead": "This removes team access.",
       "removeMemberText": "The person remains part of the organization and keeps access to any other teams they belong to.",
       "removeFromTeam": "Remove from team",
       "removeFromOrganization": "Remove from organization",
+      "billing": "Billing",
       "removeOrgMemberTitle": "Remove {name} from the organization?",
       "removeOrgMemberLead": "This removes the person from every team of the organization and from those teams' projects.",
       "removeOrgMemberText": "Their tasks stay where they are. The seat stays paid for this period and is free for someone else.",
@@ -515,7 +516,8 @@
         "nextInvoiceBeta": "No invoice is scheduled during the beta. The first invoice will be {amount} once buying opens.",
         "nextInvoiceAwaiting": "No invoice is scheduled yet. The first invoice, {amount}, is raised when you pay.",
         "nextInvoiceNotCharged": "Your organization is not charged.",
-        "costUnreadable": "The cost and the next invoice cannot be read right now. Try again later."
+        "costUnreadable": "The cost and the next invoice cannot be read right now. Try again later.",
+        "changeFromTo": "Seats change from {from} to {to}."
       },
       "tile": {
         "privateKind": "Private",
@@ -532,8 +534,9 @@
       "existingUserText": " Invitations are for people who have no ONE account yet. Add this person to the team. They join as an external member.",
       "existingUserExternalNote": "External members get team access without taking an organization seat.",
       "inviteDifferentEmail": "Use a different email",
-      "pendingInvitationsListed": "Pending invitations for this organization. Reloading refreshes the list from the server.",
-      "invitePendingAnonymous": "Invitation {id}…"
+      "pendingInvitationsListed": "Pending invitations for this organization.",
+      "invitePendingAnonymous": "Invited person ({id}…)",
+      "youAreMemberBadge": "You are a member"
     },
     "join": {
       "title": "You have been invited",
@@ -585,7 +588,8 @@
       "taskMove": "Moving tasks between projects is part of ONE Teams.",
       "forkForbidden": "You are not allowed to do that here. Nothing was changed.",
       "forkNotFound": "We could not find that. Nothing was changed.",
-      "forkConflict": "That does not fit the current state, so nothing was changed."
+      "forkConflict": "That does not fit the current state, so nothing was changed.",
+      "notTeamAdministrator": "Only a team administrator can change this."
     },
     "commercial": {
       "notice": {
@@ -696,7 +700,7 @@
       },
       "showPassword": "Show password",
       "hidePassword": "Hide password",
-    "language": "Language"
+      "language": "Language"
     },
     "password": {
       "working": "Working…",

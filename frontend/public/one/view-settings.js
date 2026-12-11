@@ -58,6 +58,7 @@ import {
   getUser,
   getViewState,
   openModal,
+  publishedAddress,
   readSeatMeter,
   refusalText,
   registerActions,
@@ -967,7 +968,7 @@ function organizationTab() {
  */
 function organizationIdentityBlock(organization) {
   const name = organization?.organization_name ?? null;
-  return `<div class="org-identity-item" style="flex-wrap:wrap">
+  return `<div class="org-identity-item">
     <div class="meta">
       <span>${tx('organization.general.name')}</span>
       <strong id="orgNameValue">${name === null ? tx('one.org.nameUnknown') : esc(name)}</strong>
@@ -997,7 +998,7 @@ function teamListBlock(teams) {
       <strong>${esc(team.name ?? '')}</strong>
     </div>
     ${isTeamMember(team.team_id)
-      ? `<span class="role-badge admin">${tx('team.attributes.member')}</span>`
+      ? `<span class="role-badge">${tx('one.org.youAreMemberBadge')}</span>`
       : '<span></span>'}
     ${renameTeamButton(team)}
   </div>`).join('');
@@ -1113,6 +1114,26 @@ function seatsCard(meter) {
          </div></div>`
       : seatAdapter(meter)}
     ${seatCostBlock(meter)}
+    ${billingLink()}
+  </div>`;
+}
+
+/**
+ * BRA-2033 story 1, the second fix: the administrator reaches billing (invoices, the payment
+ * method, the payment provider's customer page) in one click from the Team management tab.
+ *
+ * THE ADDRESS IS `brazn_account_url`, published by the fork (`brazn.accounturl`) and read through
+ * `publishedAddress`, the same one the administrator's grace and locked notices link to. Nothing
+ * is written down here. When the instance publishes none (a self-hosted install), there is no
+ * link, rather than an address that goes nowhere. The whole tab is `data-requires="admin"`, and
+ * the link carries the gate too, so a member never sees it.
+ */
+function billingLink() {
+  const url = publishedAddress('account');
+  if (url === null) return '';
+  return `<div class="profile-actions">
+    <a class="btn small" href="${esc(url)}" target="_blank" rel="noopener noreferrer"
+      data-requires="admin">${tx('one.org.billing')}</a>
   </div>`;
 }
 
@@ -1286,8 +1307,9 @@ function membersCard(team) {
   const teamId = team === null ? '' : String(team.team_id);
   const state = team === null ? null : getTeamState(teamId);
   const selector = teams.length > 1
-    // The floor lives in `.team-selector` as `min-inline-size:210px` (task.html); repeating it here
-    // as a physical `min-width` duplicated it in the property family the page converted away from.
+    // `.team-selector` (one.css) sizes the picker: no floor, so a long team name never widens the
+    // page on a phone (BRA-2033). A physical `min-width` here would duplicate it in the property
+    // family the page converted away from.
     ? `<select class="select team-selector" id="teamSelector">${teams.map((entry) =>
         `<option value="${esc(entry.team_id)}"${String(entry.team_id) === teamId ? ' selected' : ''}>${esc(entry.name ?? '')}</option>`).join('')}</select>`
     : '';
@@ -1347,7 +1369,7 @@ function memberRow(member, teamId) {
       <span class="role-badge ${role.className}">${role.label}</span>
       ${isAdministrator ? '' : `<button class="btn small ghost" data-action="remove-member"
         data-username="${esc(member?.username ?? '')}" data-team="${esc(teamId)}"
-        data-requires="team-admin write">${tx('organization.teams.remove')}</button>
+        data-requires="team-admin write">${tx('one.org.removeFromTeam')}</button>
       ${role.className === 'external' ? '' : `<button class="btn small ghost danger" data-action="remove-org-member"
         data-user="${esc(memberUserId(member) ?? '')}" data-username="${esc(member?.username ?? '')}"
         data-team="${esc(teamId)}" data-requires="admin write">${tx('one.org.removeFromOrganization')}</button>`}`}
@@ -1758,13 +1780,13 @@ function secretValue(id) {
  */
 
 /**
- * BRA-1636 item 4. The one confirm step for a seat change: the number the subscription will hold,
- * and one sentence on what the change costs or does. `confirm-seats` sends `seats`.
+ * BRA-1636 item 4. The one confirm step for a seat change: the number the subscription holds now and
+ * the number it will hold (BRA-2033), and one sentence on what the change costs or does. `confirm-seats` sends `seats`.
  */
-function openSeatConfirm(seats, sentence) {
+function openSeatConfirm(from, seats, sentence) {
   setViewState(NS, {seatPurchase: {seats}});
-  modal(t('organization.seats.title'),
-    `<div class="notice">${tx('one.org.seats.inSubscription', {count: seats})}</div>
+  modal(t('organization.seats.adapt'),
+    `<div class="notice">${tx('one.org.seats.changeFromTo', {from, to: seats})}</div>
      <div class="notice">${esc(sentence)}</div>`,
     `${footCancel()}<button class="btn primary" data-action="confirm-seats">${
       tx('organization.seats.adapt')}</button>`);
@@ -2392,7 +2414,7 @@ registerActions({
     const seats = draftSeats(meter);
     if (seats === meter.purchased) return;
     if (seats < meter.purchased) {
-      openSeatConfirm(seats, t('one.org.seats.decrease'));
+      openSeatConfirm(meter.purchased, seats, t('one.org.seats.decrease'));
       return;
     }
 
@@ -2419,7 +2441,7 @@ registerActions({
     const body = quote.body ?? {};
     const seatsAfter = Number.isInteger(body.seats_after) ? body.seats_after : seats;
     const due = formatSeatProrationDue(body.proration);
-    openSeatConfirm(seatsAfter, due === null
+    openSeatConfirm(meter.purchased, seatsAfter, due === null
       ? t('one.org.seats.nothingNow')
       : t('one.org.seats.prorationDue', {amount: due}));
   },

@@ -182,7 +182,7 @@
       "success": "El equipo fue creado con éxito."
     },
     "edit": {
-      "members": "Miembros del Equipo",
+      "members": "Miembros del equipo",
       "addUser": "Añadir al equipo",
       "success": "El equipo fue actualizado con éxito.",
       "userAddedSuccess": "El miembro del equipo fue añadido con éxito.",
@@ -483,17 +483,18 @@
       "inviteEmailPlaceholder": "nombre{'@'}ejemplo.com",
       "inviteSeatNotice": "La invitación reserva un puesto para {team} de forma inmediata.",
       "sendInvitation": "Enviar invitación",
-      "pendingInvitations": "Nuevos miembros pendientes",
+      "pendingInvitations": "Invitaciones pendientes",
       "invitePending": "Invitación pendiente",
       "seatReserved": "Puesto reservado",
       "subscriptionActionRequired": "Acción necesaria en la suscripción",
-      "noPendingInvitations": "No hay invitaciones pendientes para este equipo.",
+      "noPendingInvitations": "No hay invitaciones pendientes para esta organización.",
       "revoke": "Revocar",
       "removeMemberTitle": "¿Quitar a {name} de {team}?",
       "removeMemberLead": "Esto le quita el acceso al equipo.",
       "removeMemberText": "La persona sigue formando parte de la organización y conserva el acceso a los demás equipos a los que pertenezca.",
       "removeFromTeam": "Quitar del equipo",
       "removeFromOrganization": "Quitar de la organización",
+      "billing": "Facturación",
       "removeOrgMemberTitle": "¿Quitar a {name} de la organización?",
       "removeOrgMemberLead": "Esto quita a la persona de todos los equipos de la organización y de los proyectos de esos equipos.",
       "removeOrgMemberText": "Sus tareas se quedan donde están. La plaza sigue pagada durante este periodo y queda libre para otra persona.",
@@ -515,7 +516,8 @@
         "nextInvoiceBeta": "No hay ninguna factura prevista durante la beta. La primera factura será de {amount} cuando se abra la compra.",
         "nextInvoiceAwaiting": "Todavía no hay ninguna factura prevista. La primera factura, de {amount}, se emite cuando pagas.",
         "nextInvoiceNotCharged": "Tu organización no paga nada.",
-        "costUnreadable": "No se pueden leer el coste ni la próxima factura en este momento. Inténtalo más tarde."
+        "costUnreadable": "No se pueden leer el coste ni la próxima factura en este momento. Inténtalo más tarde.",
+        "changeFromTo": "Los puestos pasan de {from} a {to}."
       },
       "tile": {
         "privateKind": "Privado",
@@ -532,8 +534,9 @@
       "existingUserText": " Las invitaciones son para personas que aún no tienen una cuenta de ONE. Añade a esta persona al equipo. Se une como miembro externo.",
       "existingUserExternalNote": "Los miembros externos obtienen acceso al equipo sin ocupar un asiento de organización.",
       "inviteDifferentEmail": "Usar otro correo",
-      "pendingInvitationsListed": "Invitaciones pendientes de esta organización. Recargar actualiza la lista desde el servidor.",
-      "invitePendingAnonymous": "Invitación {id}…"
+      "pendingInvitationsListed": "Invitaciones pendientes de esta organización.",
+      "invitePendingAnonymous": "Persona invitada ({id}…)",
+      "youAreMemberBadge": "Eres miembro"
     },
     "join": {
       "title": "Te han invitado",
@@ -585,7 +588,8 @@
       "taskMove": "Mover tareas entre proyectos forma parte de ONE Teams.",
       "forkForbidden": "No tienes permiso para hacer eso aquí. No se ha cambiado nada.",
       "forkNotFound": "No hemos podido encontrar eso. No se ha cambiado nada.",
-      "forkConflict": "Eso no encaja con el estado actual, así que no se ha cambiado nada."
+      "forkConflict": "Eso no encaja con el estado actual, así que no se ha cambiado nada.",
+      "notTeamAdministrator": "Solo un administrador del equipo puede cambiar esto."
     },
     "commercial": {
       "notAuthenticated": "El servicio de suscripción no ha aceptado tu sesión, así que no se ha cambiado nada.",
@@ -688,7 +692,7 @@
       },
       "showPassword": "Mostrar contraseña",
       "hidePassword": "Ocultar contraseña",
-    "language": "Idioma"
+      "language": "Idioma"
     },
     "password": {
       "working": "Un momento…",
