@@ -19,8 +19,10 @@ package models
 import (
 	"context"
 	"testing"
+	"time"
 
 	"code.vikunja.io/api/pkg/db"
+	"code.vikunja.io/api/pkg/modules/brazn/entitlement"
 	"code.vikunja.io/api/pkg/user"
 
 	"github.com/stretchr/testify/assert"
@@ -197,4 +199,83 @@ func TestJoinProvisionedTeamRefusesASubjectThisInstanceDoesNotHave(t *testing.T)
 
 	require.ErrorIs(t, err, ErrProvisioningSubjectUnknown)
 	assert.Nil(t, teamMemberRow(t, root.TeamID, 999999))
+}
+
+// BRA-2033: removing a member from the organization takes them out of its teams.
+//
+// The commercial service withdraws the seat and delivers that as a projection.
+// Access to the team's shared work comes only from the team_members row, so the
+// outcome asserted is the one a removed person would notice: the Team root is no
+// longer readable.
+
+// applyProjection applies one projection for user 2, the member every case here removes.
+func applyProjection(t *testing.T, organizationID string, revision int64, seat, effective string) {
+	t.Helper()
+	s := db.NewSession()
+	defer s.Close()
+	signed := &entitlement.Signed{
+		ContractVersion: entitlement.ContractVersion,
+		Subject:         entitlement.Subject{OrganizationID: organizationID, UserID: "2"},
+		Revision:        revision,
+		State: entitlement.State{
+			Edition:        entitlement.EditionTeams,
+			SeatStatus:     seat,
+			EffectiveState: effective,
+			ValidFrom:      time.Now().Add(-time.Hour),
+		},
+	}
+	require.NoError(t, ApplyEntitlement(s, signed, `{"placeholder":"verified by the caller"}`))
+	require.NoError(t, s.Commit())
+}
+
+func TestWithdrawnSeatTakesTheMemberOutOfTheOrganizationsTeams(t *testing.T) {
+	seededInstance(t)
+	clearProjections(t)
+	root := provisionedTeam(t, "1", "org_leave", "team_leave")
+	other := provisionedTeam(t, "3", "org_other", "team_other")
+	require.NoError(t, JoinProvisionedTeam(context.Background(), "2", "org_leave", "team_leave"))
+	require.NoError(t, JoinProvisionedTeam(context.Background(), "2", "org_other", "team_other"))
+	applyProjection(t, "org_leave", 1, "active", "active")
+	require.True(t, canReadTeamRoot(t, root.ProjectID, &user.User{ID: 2}))
+
+	applyProjection(t, "org_leave", 2, "inactive", "closed")
+
+	// DELETE-THE-GUARD: make leaveTeamsOnWithdrawnSeat return nil at once, and
+	// the first two assertions below must fail. NOT RUN on the authoring host,
+	// which has no C compiler for SQLite; the claim is checked in CI.
+	assert.Nil(t, teamMemberRow(t, root.TeamID, 2), "the removed member leaves the team")
+	assert.False(t, canReadTeamRoot(t, root.ProjectID, &user.User{ID: 2}),
+		"and can no longer read the team's shared work")
+	assert.NotNil(t, teamMemberRow(t, other.TeamID, 2),
+		"a team of another organization is not touched")
+	assert.NotNil(t, teamMemberRow(t, root.TeamID, 1), "the administrator stays")
+}
+
+func TestSuspendedOrganizationKeepsItsMembersInTheirTeams(t *testing.T) {
+	seededInstance(t)
+	clearProjections(t)
+	root := provisionedTeam(t, "1", "org_paused", "team_paused")
+	require.NoError(t, JoinProvisionedTeam(context.Background(), "2", "org_paused", "team_paused"))
+	applyProjection(t, "org_paused", 1, "active", "active")
+
+	// A suspension keeps the seat active, and the member must find their team
+	// as it was once the organization is active again.
+	applyProjection(t, "org_paused", 2, "active", "suspended")
+
+	assert.NotNil(t, teamMemberRow(t, root.TeamID, 2), "a suspension removes nobody from a team")
+}
+
+// The expired period is the lookalike: the organization's access closes, but the seat
+// stays active. Deleting the seat half of the guard would take every member of an
+// expired organization out of their teams, and this test is what catches it.
+func TestExpiredOrganizationKeepsItsMembersInTheirTeams(t *testing.T) {
+	seededInstance(t)
+	clearProjections(t)
+	root := provisionedTeam(t, "1", "org_expired", "team_expired")
+	require.NoError(t, JoinProvisionedTeam(context.Background(), "2", "org_expired", "team_expired"))
+	applyProjection(t, "org_expired", 1, "active", "active")
+
+	applyProjection(t, "org_expired", 2, "active", "closed")
+
+	assert.NotNil(t, teamMemberRow(t, root.TeamID, 2), "an expired period removes nobody from a team")
 }

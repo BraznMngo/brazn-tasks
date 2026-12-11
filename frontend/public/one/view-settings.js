@@ -1324,11 +1324,12 @@ function membersCard(team) {
 }
 
 /**
- * The Remove control is TEAM-SCOPED — the modal says so and the route is
- * `DELETE /api/v2/teams/{team}/members/{username}`. The organization-level removal
- * (`POST /v1/organizations/members/removal`) is a different operation with no control on this
- * page (ruling C8.2). The organization administrator's own row carries no Remove, as in the
- * prototype (:1133).
+ * Two Remove controls, kept visibly apart. "Remove from team" is TEAM-SCOPED — the modal says so
+ * and the route is `DELETE /api/v2/teams/{team}/members/{username}`. "Remove from organization"
+ * (BRA-2033) is `POST /v1/organizations/members/removal`: it withdraws the seat, and the fork then
+ * takes the person out of every team of the organization. Only the organization administrator
+ * sees it, and not on an external member's row, who holds no seat to withdraw. The administrator's
+ * own row carries neither, as in the prototype (:1133).
  */
 function memberRow(member, teamId) {
   const role = memberRoleBadge(member);
@@ -1346,7 +1347,10 @@ function memberRow(member, teamId) {
       <span class="role-badge ${role.className}">${role.label}</span>
       ${isAdministrator ? '' : `<button class="btn small ghost" data-action="remove-member"
         data-username="${esc(member?.username ?? '')}" data-team="${esc(teamId)}"
-        data-requires="team-admin write">${tx('organization.teams.remove')}</button>`}
+        data-requires="team-admin write">${tx('organization.teams.remove')}</button>
+      ${role.className === 'external' ? '' : `<button class="btn small ghost danger" data-action="remove-org-member"
+        data-user="${esc(memberUserId(member) ?? '')}" data-username="${esc(member?.username ?? '')}"
+        data-team="${esc(teamId)}" data-requires="admin write">${tx('one.org.removeFromOrganization')}</button>`}`}
     </div>
   </div>`;
 }
@@ -2701,7 +2705,7 @@ registerActions({
   /**
    * M8/J10. TEAM-SCOPED, and a USERNAME in the path — not a numeric id. The modal's promise (the
    * person remains in the organization) is exactly what this route does; the organization-level
-   * removal is a different operation and this page does not surface it (ruling C8.2).
+   * removal is the separate `confirm-remove-org-member` below.
    */
   'confirm-remove': async (event, el) => {
     const username = el.getAttribute('data-username');
@@ -2715,6 +2719,46 @@ registerActions({
     }
     closeModal();
     toast(t('team.edit.deleteUser.success'));
+    await reloadOrganization();
+  },
+
+  'remove-org-member': (event, el) => {
+    const userId = el.getAttribute('data-user');
+    const username = el.getAttribute('data-username');
+    const member = teamMembers(el.getAttribute('data-team')).find((entry) => entry?.username === username);
+    modal(t('one.org.removeOrgMemberTitle', {name: displayName(member ?? {username})}),
+      `<div class="notice"><strong>${tx('one.org.removeOrgMemberLead')}</strong>${
+        tx('one.org.removeOrgMemberText')}</div>`,
+      `${footCancel()}<button class="btn danger" data-action="confirm-remove-org-member"
+        data-user="${esc(userId)}">${tx('one.org.removeFromOrganization')}</button>`);
+  },
+
+  /**
+   * BRA-2033. `{organization_id, member_user_id}`, both strings and nothing else (see api.js). The
+   * commercial service withdraws the seat and the fork takes the person out of the organization's
+   * teams when the projection arrives, so the roster comes from `reloadOrganization()` — the FORK
+   * read — and never from this response.
+   */
+  'confirm-remove-org-member': async (event, el) => {
+    const organization = getOrganization();
+    const userId = el.getAttribute('data-user');
+    if (organization === null || !userId) return;
+    let result;
+    try {
+      result = await api.removeOrganizationMember({
+        organization_id: organization.id,
+        member_user_id: String(userId),
+      });
+    } catch (err) {
+      reportModalFailure(err);
+      return;
+    }
+    if (!result.ok) {
+      refuseModal(describeCommercialRefusal(result));
+      return;
+    }
+    closeModal();
+    toast(t('one.toast.memberRemovedFromOrganization'));
     await reloadOrganization();
   },
 });

@@ -3233,10 +3233,9 @@ export function readInvitationSummaryBody(result) {
  * POST /v1/organizations/members/removal — organization-level removal, which
  * releases the seat.
  *
- * AVAILABLE BUT DELIBERATELY NOT SURFACED (ruling C8.2): the prototype has no
- * organization-level removal, only the team-scoped `removeTeamMember`. Kept
- * implemented so the two operations stay visibly distinct and nobody collapses
- * them into one control later.
+ * Surfaced as "Remove from organization" beside the team-scoped
+ * `removeTeamMember` (BRA-2033, replacing ruling C8.2's "not surfaced"). The two
+ * stay separate operations and separate controls.
  *
  * Body: `{organization_id, member_user_id}`, both strings, and NO idempotency
  * key — `parseRemoval` allowlists exactly those two (client-http-27c95232:1644-1650).
