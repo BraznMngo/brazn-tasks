@@ -32,6 +32,7 @@ import (
 	"code.vikunja.io/api/pkg/modules/keyvalue"
 	"code.vikunja.io/api/pkg/user"
 
+	"xorm.io/builder"
 	"xorm.io/xorm"
 )
 
@@ -334,6 +335,12 @@ func ResetPassword(reset *user.PasswordReset) error {
 
 	userID, err := user.ResetPassword(s, reset)
 	if err != nil {
+		_ = s.Rollback()
+		return err
+	}
+
+	// Brazn fork (BRA-2284). Whoever held the old password may have connected an Apple ID.
+	if err := user.RemoveAppleLinks(s, builder.Eq{"user_id": userID}); err != nil {
 		_ = s.Rollback()
 		return err
 	}

@@ -23,6 +23,7 @@ import (
 	"code.vikunja.io/api/pkg/modules/brazn/locale"
 	"code.vikunja.io/api/pkg/user"
 
+	"xorm.io/builder"
 	"xorm.io/xorm"
 )
 
@@ -88,6 +89,11 @@ func ChangeUserPassword(ctx context.Context, s *xorm.Session, u *user.User, oldP
 // password flows: a changed password must always kill existing sessions.
 func setUserPasswordAndInvalidateSessions(s *xorm.Session, u *user.User, newPassword string) error {
 	if err := user.UpdateUserPassword(s, u, newPassword); err != nil {
+		return err
+	}
+
+	// Brazn fork (BRA-2284). Whoever held the old password may have connected an Apple ID.
+	if err := user.RemoveAppleLinks(s, builder.Eq{"user_id": u.ID}); err != nil {
 		return err
 	}
 
