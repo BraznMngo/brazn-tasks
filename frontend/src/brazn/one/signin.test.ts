@@ -706,3 +706,107 @@ describe('the sign-in surface', () => {
 		expect(surface).toContain('&lt;img src=x')
 	})
 })
+
+/* ================================================================== *
+ * BRA-2281 - the account the person asked for is the account signed in,
+ * even when the browser still holds another account's session
+ * ================================================================== */
+
+describe('BRA-2281 - the account asked for, not the account the browser still holds', () => {
+	const APP = 'response_type=code&client_id=one&redirect_uri=https%3A%2F%2Fcb.example%2Fcb&code_challenge=c&code_challenge_method=S256&state=s1'
+	const GOOGLE = {
+		key: 'google', name: 'Google', client_id: 'g-1', scope: 'openid email',
+		auth_url: 'https://accounts.google.com/o/oauth2/v2/auth',
+	}
+	const WITH_GOOGLE = () => info({auth: {openid_connect: {enabled: true, providers: [GOOGLE]}}})
+	const TEAMS = () => json({email: 'teams@example.com'})
+	const SESSION = () => json({token: 'access-1'})
+	const CODE = () => json({code: 'one-time', redirect_uri: 'https://cb.example/cb', state: 's1'})
+	const codeRequests = () => requests().filter(c => c.url.includes('/oauth/authorize'))
+
+	async function open(search: string, ...replies: Response[]) {
+		standAt('/oauth/authorize', search)
+		enqueue(...replies)
+		const {boot} = await freshPage()
+		await boot()
+		await settle()
+	}
+
+	it('issues no code without a password when a Teams session is there and a Personal address was typed', async () => {
+		await open(`?${APP}&login_hint=personal%40example.com`, info(), SESSION(), TEAMS())
+
+		expect(codeRequests()).toHaveLength(0)
+		expect(navigations()).toHaveLength(0)
+		expect((document.getElementById('username') as HTMLInputElement).value).toBe('personal@example.com')
+		expect((document.getElementById('password') as HTMLInputElement).value).toBe('')
+	})
+
+	it('passes a session of the typed address straight through, whatever its letter case', async () => {
+		await open(`?${APP}&login_hint=Teams%40Example.com`, info(), SESSION(), TEAMS(), CODE())
+
+		expect(codeRequests()).toHaveLength(1)
+		expect(document.getElementById('signInForm')).toBeNull()
+		expect(navigations()).toEqual(['https://cb.example/cb?code=one-time&state=s1'])
+	})
+
+	it('shows the form when the account of the session cannot be read', async () => {
+		await open(`?${APP}&login_hint=personal%40example.com`, info(), SESSION(), json({message: 'no'}, 500))
+
+		expect(codeRequests()).toHaveLength(0)
+		expect(document.getElementById('signInForm')).not.toBeNull()
+	})
+
+	it('shows an address from a link as field text, never as markup', async () => {
+		const hint = '"><img src=x onerror=alert(1)>'
+		await open(`?${APP}&login_hint=${encodeURIComponent(hint)}`, info(), SESSION(), TEAMS())
+
+		expect(document.querySelector('#auth img[src="x"]')).toBeNull()
+		expect((document.getElementById('username') as HTMLInputElement).value).toBe(hint)
+		expect(codeRequests()).toHaveLength(0)
+	})
+
+	it('goes to Google despite a session, and the return replays the request once without the hints', async () => {
+		await open(`?${APP}&provider=google&login_hint=personal%40example.com`, WITH_GOOGLE(), SESSION())
+
+		expect(codeRequests()).toHaveLength(0)
+		expect(navigations()).toHaveLength(1)
+		expect(new URL(navigations()[0]).origin).toBe('https://accounts.google.com')
+		const stored = sessionStorage.getItem('brazn.one.oidc-destination') ?? ''
+		expect(stored).toContain('/oauth/authorize?')
+		expect(Object.fromEntries(new URL(stored, ORIGIN).searchParams))
+			.toEqual(Object.fromEntries(new URLSearchParams(APP)))
+
+		resetHarness()
+		api.resetSession()
+		mountAuthCard()
+		standAt('/auth/openid/google', '?code=g-code&state=idem-1')
+		enqueue(WITH_GOOGLE(), json({token: 'access-2'}))
+		const {boot} = await freshPage()
+		await boot()
+		await settle()
+
+		expect(navigations()).toEqual([new URL(stored, ORIGIN).toString()])
+	})
+
+	it('issues no code and goes nowhere when the person cancels at Google', async () => {
+		standAt('/auth/openid/google', '?error=access_denied')
+		sessionStorage.setItem('brazn.one.oidc-destination', `/oauth/authorize?${APP}`)
+		enqueue(WITH_GOOGLE())
+		const {boot} = await freshPage()
+		await boot()
+		await settle()
+
+		expect(codeRequests()).toHaveLength(0)
+		expect(navigations()).toHaveLength(0)
+		expect(document.getElementById('signInForm')).not.toBeNull()
+	})
+
+	it('adds no form, request or redirect to a sign-in without a hint that has a session', async () => {
+		await open(`?${APP}`, WITH_GOOGLE(), SESSION(), CODE())
+
+		expect(requests().map(c => new URL(c.url, ORIGIN).pathname))
+			.toEqual(['/api/v1/info', '/api/v1/user/token/refresh', '/api/v1/oauth/authorize'])
+		expect(document.getElementById('signInForm')).toBeNull()
+		expect(navigations()).toEqual(['https://cb.example/cb?code=one-time&state=s1'])
+	})
+})
