@@ -62,6 +62,13 @@ func ConfirmEmail(s *xorm.Session, c *EmailConfirm) (result *EmailConfirmResult,
 	if err != nil {
 		return nil, err
 	}
+	if token == nil {
+		// The same mailed link confirms an Apple ID (BRA-2284).
+		token, err = getToken(s, c.Token, TokenAppleLink)
+		if err != nil {
+			return nil, err
+		}
+	}
 
 	if token == nil {
 		// Not a live link. It may still be one of ours that was already spent,
@@ -94,11 +101,20 @@ func ConfirmEmail(s *xorm.Session, c *EmailConfirm) (result *EmailConfirmResult,
 	// Every other link outstanding for this user stops working, as it did
 	// before. This one survives with a kind nothing accepts, so a second click
 	// can be recognised rather than guessed at.
-	if err := removeTokensExcept(s, user, TokenEmailConfirm, token.ID); err != nil {
+	if err := removeTokensExcept(s, user, token.Kind, token.ID); err != nil {
 		return nil, err
 	}
 	if err := changeTokenKind(s, token.ID, TokenEmailConfirmed); err != nil {
 		return nil, err
+	}
+
+	// An Apple link changes nothing about the account itself.
+	if token.Kind == TokenAppleLink {
+		_, err = s.Where("user_id = ?", user.ID).Cols("confirmed").Update(&AppleLink{Confirmed: true})
+		if err != nil {
+			return nil, err
+		}
+		return &EmailConfirmResult{}, nil
 	}
 
 	user.Status = StatusActive

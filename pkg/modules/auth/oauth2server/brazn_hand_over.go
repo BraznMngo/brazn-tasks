@@ -24,7 +24,6 @@ import (
 
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/db"
-	"code.vikunja.io/api/pkg/events"
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/auth"
@@ -80,32 +79,7 @@ func exchangeHandOver(ctx context.Context, req *TokenRequest, deviceInfo, ipAddr
 		return nil, err
 	}
 
-	session, err := models.CreateSession(s, u.ID, deviceInfo, ipAddress, true, nil)
-	if err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-
-	accessToken, err := auth.NewEntitledUserJWTAuthtoken(s, u, session.ID)
-	if err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-
-	if err := s.Commit(); err != nil {
-		return nil, err
-	}
-
-	if err := events.DispatchWithContext(ctx, &user.LoginSucceededEvent{User: u}); err != nil {
-		log.Errorf("Could not dispatch login succeeded event: %s", err)
-	}
-
-	return &TokenResponse{
-		AccessToken:  accessToken,
-		TokenType:    "bearer",
-		ExpiresIn:    config.ServiceJWTTTLShort.GetInt64(),
-		RefreshToken: session.RefreshToken,
-	}, nil
+	return signIn(ctx, s, u, deviceInfo, ipAddress)
 }
 
 // handOverUser returns the person a handed-over access token belongs to. The

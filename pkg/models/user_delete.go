@@ -17,12 +17,14 @@
 package models
 
 import (
+	"context"
 	"time"
 
 	"code.vikunja.io/api/pkg/cron"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/files"
 	"code.vikunja.io/api/pkg/log"
+	"code.vikunja.io/api/pkg/modules/brazn/apple"
 	"code.vikunja.io/api/pkg/notifications"
 	"code.vikunja.io/api/pkg/user"
 
@@ -169,6 +171,19 @@ func DeleteUser(s *xorm.Session, u *user.User) (err error) {
 		}
 	}
 
+	// Brazn fork (BRA-2284). Apple's refresh tokens are revoked before anything
+	// goes. A refusal fails the deletion, which the caller retries, so no account
+	// is erased while Apple still holds its token.
+	links := []*user.AppleLink{}
+	if err = s.Where("user_id = ?", u.ID).Find(&links); err != nil {
+		return err
+	}
+	for _, link := range links {
+		if err = apple.Revoke(context.Background(), link.RefreshToken); err != nil {
+			return err
+		}
+	}
+
 	projectsToDelete, err := getProjectsToDelete(s, u)
 	if err != nil {
 		return err
@@ -273,6 +288,8 @@ func DeleteUser(s *xorm.Session, u *user.User) (err error) {
 		// A password-reset token that outlives the account is a credential for
 		// an account that is coming back if the mailbox is ever re-provisioned.
 		{"user_id", &user.Token{}},
+		// Brazn fork (BRA-2284). Holds Apple's refresh token, revoked above.
+		{"user_id", &user.AppleLink{}},
 		// The raw TOTP shared secret. It is stored to generate passcodes from,
 		// not hashed, so it is exactly as sensitive as it was the day it was
 		// enrolled.

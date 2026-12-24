@@ -30,6 +30,7 @@ import (
 	"code.vikunja.io/api/pkg/user"
 
 	"github.com/labstack/echo/v5"
+	"xorm.io/xorm"
 )
 
 // TokenResponse is the OAuth 2.0 token response. A refresh grant's answer
@@ -56,6 +57,12 @@ type TokenRequest struct {
 	// fork addition (BRA-2121, brazn_hand_over.go).
 	AccessToken    string `json:"access_token" form:"access_token"`
 	HandOverSecret string `json:"hand_over_secret" form:"hand_over_secret"`
+
+	// IdentityToken, AuthorizationCode and Email belong to the Sign in with
+	// Apple grant (BRA-2284, brazn_apple.go).
+	IdentityToken     string `json:"identity_token" form:"identity_token"`
+	AuthorizationCode string `json:"authorization_code" form:"authorization_code"`
+	Email             string `json:"email" form:"email"`
 }
 
 // HandleToken handles POST /oauth/token.
@@ -88,6 +95,8 @@ func ExchangeToken(ctx context.Context, req *TokenRequest, deviceInfo, ipAddress
 		return exchangeRefreshToken(req)
 	case GrantTypeHandOver:
 		return exchangeHandOver(ctx, req, deviceInfo, ipAddress)
+	case GrantTypeApple:
+		return exchangeApple(ctx, req, deviceInfo, ipAddress)
 	default:
 		return nil, &models.ErrOAuthInvalidGrantType{}
 	}
@@ -122,22 +131,28 @@ func exchangeAuthorizationCode(ctx context.Context, req *TokenRequest, deviceInf
 		return nil, &models.ErrOAuthPKCEVerifyFailed{}
 	}
 
-	// Create a session (reuses existing session infrastructure). It is a long one: an app
-	// signed in here keeps no browser open to sign in again after a short session's idle
-	// limit, so a few days closed would otherwise sign the person out (BRA-1670).
-	session, err := models.CreateSession(s, oauthCode.UserID, deviceInfo, ipAddress, true, nil)
-	if err != nil {
-		_ = s.Rollback()
-		return nil, err
-	}
-
 	u, err := user.GetUserByID(s, oauthCode.UserID)
 	if err != nil {
 		_ = s.Rollback()
 		return nil, err
 	}
 
-	// Generate JWT. Entitled like every other login path: a code exchange mints
+	return signIn(ctx, s, u, deviceInfo, ipAddress)
+}
+
+// signIn ends a grant that signs a person in: it opens a session, commits and
+// records the login.
+func signIn(ctx context.Context, s *xorm.Session, u *user.User, deviceInfo, ipAddress string) (*TokenResponse, error) {
+	// Create a session (reuses existing session infrastructure). It is a long one: an app
+	// signed in here keeps no browser open to sign in again after a short session's idle
+	// limit, so a few days closed would otherwise sign the person out (BRA-1670).
+	session, err := models.CreateSession(s, u.ID, deviceInfo, ipAddress, true, nil)
+	if err != nil {
+		_ = s.Rollback()
+		return nil, err
+	}
+
+	// Generate JWT. Entitled like every other login path: a grant mints
 	// a fresh session, so it is a login, and a token issued here has to be
 	// capped by the same rule as one issued at the password prompt - otherwise
 	// the OAuth route is the way around the cap.
@@ -151,7 +166,7 @@ func exchangeAuthorizationCode(ctx context.Context, req *TokenRequest, deviceInf
 		return nil, err
 	}
 
-	// The code exchange mints a fresh session, so it is a login for the
+	// The grant mints a fresh session, so it is a login for the
 	// audit trail, same as NewUserAuthTokenResponse.
 	if err := events.DispatchWithContext(ctx, &user.LoginSucceededEvent{User: u}); err != nil {
 		log.Errorf("Could not dispatch login succeeded event: %s", err)

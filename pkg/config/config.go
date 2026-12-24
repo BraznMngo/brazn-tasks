@@ -77,6 +77,10 @@ const (
 	ServiceOAuthHTTPSRedirectURIs         Key = `service.oauthhttpsredirecturis` // BRA-1886
 	ServiceOAuthHandOverClients           Key = `service.oauthhandoverclients`   // BRA-2121
 	ServiceOAuthHandOverSecret            Key = `service.oauthhandoversecret`    // #nosec G101 -- config key name, not a credential (BRA-2121)
+	ServiceAppleSignInTeamID              Key = `service.applesigninteamid`      // BRA-2284
+	ServiceAppleSignInClientID            Key = `service.applesigninclientid`    // BRA-2284
+	ServiceAppleSignInKeyID               Key = `service.applesigninkeyid`       // BRA-2284
+	ServiceAppleSignInPrivateKey          Key = `service.applesigninprivatekey`  // #nosec G101 -- config key name, not a credential (BRA-2284)
 
 	SentryEnabled         Key = `sentry.enabled`
 	SentryDsn             Key = `sentry.dsn`
@@ -403,6 +407,10 @@ func InitDefaultConfig() {
 	ServiceOAuthHTTPSRedirectURIs.setDefault([]string{})
 	ServiceOAuthHandOverClients.setDefault([]string{})
 	ServiceOAuthHandOverSecret.setDefault("")
+	ServiceAppleSignInTeamID.setDefault("")
+	ServiceAppleSignInClientID.setDefault("")
+	ServiceAppleSignInKeyID.setDefault("")
+	ServiceAppleSignInPrivateKey.setDefault("")
 
 	// Sentry
 	SentryDsn.setDefault("https://440eedc957d545a795c17bbaf477497c@o1047380.ingest.sentry.io/4504254983634944")

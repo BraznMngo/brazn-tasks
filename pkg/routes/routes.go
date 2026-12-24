@@ -304,6 +304,8 @@ func RegisterRoutes(e *echo.Echo) {
 	// healthcheck
 	e.GET("/health", HealthcheckHandler)
 
+	e.GET("/.well-known/apple-app-site-association", appleSiteAssociation)
+
 	setupStaticFrontendFilesHandler(e)
 
 	// CORS

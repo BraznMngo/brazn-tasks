@@ -169,6 +169,26 @@
                     "comment": "Exact https:// callback addresses the OAuth authorize endpoint accepts as redirect_uri, in addition to native-app schemes and loopback http. Each entry must match the redirect_uri character for character: no prefix, host or pattern matching. Empty (the default) refuses every https address. Example: ['https://dev.brazn.one/runtime/v1/web/']. As an environment variable, separate several addresses with spaces."
                 },
                 {
+                    "key": "applesigninteamid",
+                    "default_value": "",
+                    "comment": "Apple team id for Sign in with Apple. Sign in with Apple stays off until all four applesignin settings are set."
+                },
+                {
+                    "key": "applesigninclientid",
+                    "default_value": "",
+                    "comment": "The app's bundle identifier, the client id of Sign in with Apple."
+                },
+                {
+                    "key": "applesigninkeyid",
+                    "default_value": "",
+                    "comment": "The id of Apple's Sign in with Apple key."
+                },
+                {
+                    "key": "applesigninprivatekey",
+                    "default_value": "",
+                    "comment": "Apple's .p8 key file in base64. A secret."
+                },
+                {
                     "key": "oauthhandoverclients",
                     "default_value": "",
                     "comment": "OAuth client ids the hand-over grant (grant_type urn:brazn:params:oauth:grant-type:hand-over) may create a sign-in for. The grant turns a person's valid access token into a new, separate long session for one of these clients. Empty (the default) turns the grant off. It also stays off while service.oauthhandoversecret is empty. Example: ['one-web']. As an environment variable, separate several ids with spaces."
