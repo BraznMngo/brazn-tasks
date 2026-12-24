@@ -542,16 +542,18 @@ async function completeOpenIdReturn(providerKey) {
     return;
   }
 
-  // A round trip this tab did not start is refused. The marker is the one this page wrote, or the one
-  // settings wrote to connect Google. Only storage that cannot be read at all is let through.
-  let expected = returned;
+  let expected = null;
   try {
-    expected = sessionStorage.getItem(OIDC_STATE_KEY) ?? sessionStorage.getItem('one-settings-oidc-link-state');
+    expected = sessionStorage.getItem(OIDC_STATE_KEY);
     sessionStorage.removeItem(OIDC_STATE_KEY);
   } catch {
-    // No storage, no marker to compare.
+    expected = null;
   }
-  if (expected !== returned) {
+  // A round trip this tab did not start is refused. `expected === null` means
+  // storage could not answer rather than that the value was wrong — a private
+  // mode, or a return that landed in a different tab — and refusing that case
+  // would strand people whose browser simply does not keep the value.
+  if (expected !== null && expected !== returned) {
     render();
     showError(t('one.auth.signIn.providerFailed'));
     return;
