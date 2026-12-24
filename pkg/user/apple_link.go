@@ -17,9 +17,14 @@
 package user
 
 import (
+	"context"
+
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/i18n"
+	"code.vikunja.io/api/pkg/log"
+	"code.vikunja.io/api/pkg/modules/brazn/apple"
 	"code.vikunja.io/api/pkg/notifications"
+	"xorm.io/builder"
 	"xorm.io/xorm"
 )
 
@@ -40,10 +45,34 @@ func (*AppleLink) TableName() string {
 	return "apple_links"
 }
 
+// RemoveAppleLinks disconnects the Apple IDs that match cond: Apple's token is
+// revoked and the row goes. A refused revocation is logged and the row goes all
+// the same, so that nothing keeps an Apple ID connected.
+//
+// It takes no context on purpose: the row goes also when the request that asked is gone.
+//
+//nolint:contextcheck
+func RemoveAppleLinks(s *xorm.Session, cond builder.Cond) error {
+	links := []*AppleLink{}
+	if err := s.Where(cond).Find(&links); err != nil {
+		return err
+	}
+	for _, link := range links {
+		if err := apple.Revoke(context.Background(), link.RefreshToken); err != nil {
+			log.Errorf("Could not revoke Apple's token of user %d: %s", link.UserID, err)
+		}
+		if _, err := s.ID(link.ID).Delete(&AppleLink{}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // RequestAppleLink stores an unconfirmed link and mails the account the link
 // that confirms it. An earlier unconfirmed one stops working.
 func RequestAppleLink(s *xorm.Session, u *User, subject, refreshToken string) error {
-	if _, err := s.Where("confirmed = ? AND (user_id = ? OR subject = ?)", false, u.ID, subject).Delete(&AppleLink{}); err != nil {
+	replaced := builder.And(builder.Eq{"confirmed": false}, builder.Or(builder.Eq{"user_id": u.ID}, builder.Eq{"subject": subject}))
+	if err := RemoveAppleLinks(s, replaced); err != nil {
 		return err
 	}
 	if _, err := s.Insert(&AppleLink{UserID: u.ID, Subject: subject, RefreshToken: refreshToken}); err != nil {

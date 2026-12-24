@@ -23,6 +23,7 @@ import (
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/log"
 	"code.vikunja.io/api/pkg/utils"
+	"xorm.io/builder"
 	"xorm.io/xorm"
 )
 
@@ -171,6 +172,12 @@ func CleanupOldTokens(s *xorm.Session) (deleted int64, err error) {
 		Where("created < ?", time.Now().Add(time.Hour*24*-1)).
 		In("kind", TokenPasswordReset, TokenAccountDeletion, TokenEmailConfirm, TokenEmailConfirmed, TokenAppleLink).
 		Delete(&Token{})
+	if err != nil {
+		return
+	}
+	// Brazn fork (BRA-2284). An Apple link nobody can confirm any more goes too.
+	err = RemoveAppleLinks(s, builder.And(builder.Eq{"confirmed": false},
+		builder.NotIn("user_id", builder.Select("user_id").From("user_tokens").Where(builder.Eq{"kind": TokenAppleLink}))))
 	return
 }
 

@@ -36,12 +36,14 @@ import (
 	"code.vikunja.io/api/pkg/models"
 	"code.vikunja.io/api/pkg/modules/brazn/apple"
 	"code.vikunja.io/api/pkg/notifications"
+	"code.vikunja.io/api/pkg/routes/api/shared"
 	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/utils"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"xorm.io/xorm"
 )
 
 // BRA-2284 3.2 and 3.3 against a stand-in for appleid.apple.com: an Apple ID is
@@ -49,6 +51,13 @@ import (
 // account in, and its token is revoked when the account is deleted. No second
 // account appears.
 func TestBraznAppleSignIn(t *testing.T) {
+	_, err := setupTestEnv()
+	require.NoError(t, err)
+
+	// This test asks the token endpoint more often than one client may.
+	limit := config.RateLimitNoAuthRoutesLimit.GetInt64()
+	config.RateLimitNoAuthRoutesLimit.Set(100)
+	defer config.RateLimitNoAuthRoutesLimit.Set(limit)
 	e, err := setupTestEnv()
 	require.NoError(t, err)
 
@@ -143,17 +152,33 @@ func TestBraznAppleSignIn(t *testing.T) {
 	})
 	assert.Contains(t, forged.Body.String(), "17011")
 
-	s := db.NewSession()
-	_, err = s.Where("kind = ?", user.TokenAppleLink).Cols("token").Update(&user.Token{Token: utils.Sha256Hex("known")})
-	require.NoError(t, err)
-	require.NoError(t, s.Commit())
-	s.Close()
-
-	s = db.NewSession()
-	_, err = user.ConfirmEmail(s, &user.EmailConfirm{Token: "known"})
-	require.NoError(t, err)
-	require.NoError(t, s.Commit())
-	s.Close()
+	// do runs one change in its own transaction, as a request does.
+	do := func(change func(*xorm.Session) error) {
+		s := db.NewSession()
+		defer s.Close()
+		require.NoError(t, change(s))
+		require.NoError(t, s.Commit())
+	}
+	// press follows the mailed link of the pending connection.
+	press := func() {
+		do(func(s *xorm.Session) error {
+			_, err := s.Where("kind = ?", user.TokenAppleLink).Cols("token").Update(&user.Token{Token: utils.Sha256Hex("known")})
+			return err
+		})
+		do(func(s *xorm.Session) error {
+			_, err := user.ConfirmEmail(s, &user.EmailConfirm{Token: "known"})
+			return err
+		})
+	}
+	connect := func() {
+		assert.Equal(t, 17009, refusal("a", "x@privaterelay.appleid.com", true, "user1@example.com"))
+		press()
+	}
+	disconnected := func(revocations int, why string) {
+		assert.Len(t, revoked, revocations, why)
+		assert.Equal(t, 17010, refusal("a", "x@privaterelay.appleid.com", true, ""), why)
+	}
+	press()
 
 	status, body := ask("a", "x@privaterelay.appleid.com", true, "")
 	require.Equal(t, http.StatusOK, status, body)
@@ -161,9 +186,51 @@ func TestBraznAppleSignIn(t *testing.T) {
 	assert.NotEmpty(t, body["refresh_token"])
 	assert.Equal(t, before, users(), "no second account")
 
-	s = db.NewSession()
-	defer s.Close()
-	require.NoError(t, models.DeleteUser(s, &user.User{ID: 1}))
-	require.NoError(t, s.Commit())
-	assert.Equal(t, []string{"apple-refresh"}, revoked)
+	do(func(s *xorm.Session) error {
+		u, err := user.GetUserByID(s, 1)
+		if err != nil {
+			return err
+		}
+		return models.ChangeUserPassword(t.Context(), s, u, "12345678", "another-password-1")
+	})
+	disconnected(1, "a changed password")
+
+	connect()
+	do(func(s *xorm.Session) error {
+		return user.RequestUserPasswordResetTokenByEmail(s, &user.PasswordTokenRequest{Email: "user1@example.com"})
+	})
+	do(func(s *xorm.Session) error {
+		_, err := s.Where("kind = ? AND user_id = 1", user.TokenPasswordReset).Cols("token").Update(&user.Token{Token: utils.Sha256Hex("reset")})
+		return err
+	})
+	require.NoError(t, shared.ResetPassword(&user.PasswordReset{Token: "reset", NewPassword: "another-password-2"}))
+	disconnected(2, "a reset password")
+
+	// A pending connection: replaced, then left to run out.
+	cleanUp := func() {
+		do(func(s *xorm.Session) error {
+			_, err := user.CleanupOldTokens(s)
+			return err
+		})
+	}
+	assert.Equal(t, 17009, refusal("a", "x@privaterelay.appleid.com", true, "user1@example.com"))
+	assert.Equal(t, 17009, refusal("a", "x@privaterelay.appleid.com", true, "user1@example.com"))
+	assert.Len(t, revoked, 3, "the replaced request")
+	cleanUp()
+	assert.Len(t, revoked, 3, "its link still works")
+	do(func(s *xorm.Session) error {
+		_, err := s.Exec("UPDATE user_tokens SET created = ? WHERE kind = ?", time.Now().Add(-25*time.Hour), user.TokenAppleLink)
+		return err
+	})
+	cleanUp()
+	assert.Len(t, revoked, 4, "a link nobody confirmed")
+
+	connect()
+	cleanUp()
+	assert.Len(t, revoked, 4, "a confirmed connection stays")
+	do(func(s *xorm.Session) error { return models.DeleteUser(s, &user.User{ID: 1}) })
+	assert.Len(t, revoked, 5)
+	for _, token := range revoked {
+		assert.Equal(t, "apple-refresh", token)
+	}
 }
