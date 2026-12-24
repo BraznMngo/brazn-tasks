@@ -723,11 +723,11 @@
     },
     "confirmed": {
       "appleLink": {
-        "title": "Connect your Apple ID to ONE",
-        "body": "Press the button to connect the Apple ID to your ONE account. If this was not you, close this page.",
-        "action": "Connect Apple ID",
-        "doneTitle": "Your Apple ID is connected",
-        "doneBody": "Sign in with Apple again in the app."
+        "title": "Apple Account を ONE に連携する",
+        "body": "ボタンを押すと、その Apple Account が ONE アカウントに連携され、その Apple Account で ONE アカウントにログインできるようになります。心当たりがない場合は、このページを閉じてください。",
+        "action": "Apple Account を連携",
+        "doneTitle": "Apple Account を連携しました",
+        "doneBody": "アプリで、もう一度 Apple でサインインしてください。"
       },
       "title": "メールアドレスを確認しました",
       "body": "ありがとうございます。これでログインできます。",

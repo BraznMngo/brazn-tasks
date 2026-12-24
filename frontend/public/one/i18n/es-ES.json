@@ -723,11 +723,11 @@
     },
     "confirmed": {
       "appleLink": {
-        "title": "Connect your Apple ID to ONE",
-        "body": "Press the button to connect the Apple ID to your ONE account. If this was not you, close this page.",
-        "action": "Connect Apple ID",
-        "doneTitle": "Your Apple ID is connected",
-        "doneBody": "Sign in with Apple again in the app."
+        "title": "Conecta tu cuenta de Apple con ONE",
+        "body": "Pulsa el botón para conectar esa cuenta de Apple con tu cuenta de ONE. A partir de entonces, con ella se podrá iniciar sesión en tu cuenta de ONE. Si no has sido tú, cierra esta página.",
+        "action": "Conectar cuenta de Apple",
+        "doneTitle": "Tu cuenta de Apple está conectada",
+        "doneBody": "Vuelve a iniciar sesión con Apple en la aplicación."
       },
       "title": "Tu correo electrónico está confirmado",
       "body": "Gracias. Ya puedes iniciar sesión.",
