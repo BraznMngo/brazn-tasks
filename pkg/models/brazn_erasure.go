@@ -103,7 +103,7 @@ func EraseSubject(ctx context.Context, subject string) error {
 		return nil
 	}
 
-	if err := DeleteUser(s, u); err != nil {
+	if err := DeleteUser(s, u); err != nil { //nolint:contextcheck // DeleteUser takes no context; the one call in it that does, to Apple, has its own timeout
 		_ = s.Rollback()
 		return err
 	}

@@ -262,7 +262,7 @@ func adminUsersDelete(ctx context.Context, in *struct {
 
 	s := db.NewSession()
 	defer s.Close()
-	if err := models.DeleteUserAsAdmin(s, doer, in.ID, mode); err != nil {
+	if err := models.DeleteUserAsAdmin(s, doer, in.ID, mode); err != nil { //nolint:contextcheck // DeleteUser takes no context; the one call in it that does, to Apple, has its own timeout
 		_ = s.Rollback()
 		events.CleanupPending(s)
 		return nil, translateDomainError(err)
