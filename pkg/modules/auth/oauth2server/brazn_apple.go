@@ -103,8 +103,13 @@ func exchangeApple(ctx context.Context, req *TokenRequest, deviceInfo, ipAddress
 // returns the refusal that tells the app so. named says the person typed the
 // address: the answer is then the same whether or not an account has it.
 func requestAppleLink(s *xorm.Session, address, subject, refreshToken string, named bool) error {
-	account, err := user.GetUserWithEmail(s, &user.User{Email: address})
-	if user.IsErrUserDoesNotExist(err) || user.IsErrUserStatusError(err) {
+	// Whatever the letters' case: people type their address as they like.
+	account, err := user.LookupByExactEmail(s, address)
+	if err == nil && account != nil {
+		// Refuses a disabled or locked account.
+		account, err = user.GetUserWithEmail(s, &user.User{ID: account.ID})
+	}
+	if account == nil || user.IsErrUserStatusError(err) {
 		if named {
 			return models.ErrAppleConfirmationSent
 		}
