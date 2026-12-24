@@ -51,14 +51,14 @@ import (
 // account in, and its token is revoked when the account is deleted. No second
 // account appears.
 func TestBraznAppleSignIn(t *testing.T) {
-	e, err := setupTestEnv()
+	_, err := setupTestEnv()
 	require.NoError(t, err)
 
 	// This test asks the token endpoint more often than one client may.
 	limit := config.RateLimitNoAuthRoutesLimit.GetInt64()
 	config.RateLimitNoAuthRoutesLimit.Set(100)
 	defer config.RateLimitNoAuthRoutesLimit.Set(limit)
-	e, err = setupTestEnv()
+	e, err := setupTestEnv()
 	require.NoError(t, err)
 
 	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
