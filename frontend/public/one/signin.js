@@ -265,7 +265,9 @@ const state = {
 
 function render() {
   renderAuth(signInSurface(state));
-  const first = document.getElementById(state.needsTotp ? 'totp' : 'username');
+  // With the address already there, the password is what is left to type.
+  const empty = state.username === '' ? 'username' : 'password';
+  const first = document.getElementById(state.needsTotp ? 'totp' : empty);
   if (first instanceof HTMLElement) first.focus();
 }
 
@@ -592,6 +594,18 @@ async function completeOpenIdReturn(providerKey) {
   await landAfterSignIn();
 }
 
+/**
+ * What the app that opened this page asked of it (BRA-2284): the address to sign in with, and the
+ * identity provider the person pressed. Both are optional.
+ */
+export function signInHintsFrom(search, providers) {
+  const params = new URLSearchParams(String(search ?? '').replace(/^\?/, ''));
+  const wanted = (params.get('provider') ?? '').toLowerCase();
+  const provider = wanted === '' ? undefined : providers.find(p =>
+    p.key.toLowerCase() === wanted || String(p.name ?? '').toLowerCase() === wanted);
+  return {username: params.get('login_hint') ?? '', provider: provider ?? null};
+}
+
 /** The provider key out of `/auth/openid/{provider}`, or null when this is not that address. */
 export function openIdProviderFromPath(pathname) {
   const match = /^\/auth\/openid\/([^/]+)\/?$/.exec(String(pathname ?? ''));
@@ -662,6 +676,12 @@ export async function boot() {
     return;
   }
 
+  const hints = signInHintsFrom(location.search, state.providers);
+  if (hints.provider !== null) {
+    startOpenIdSignIn(hints.provider);
+    return;
+  }
+  state.username = hints.username;
   render();
 }
 

@@ -48,6 +48,12 @@ export function openIdProviders(info: any): Array<Record<string, any>>
  */
 export function withConversionClaimIfNeeded(destination: string): Promise<string | null>
 
+/** The `login_hint` and `provider` of the address. */
+export function signInHintsFrom(
+	search: string,
+	providers: Array<Record<string, any>>,
+): {username: string, provider: Record<string, any> | null};
+
 /** The provider key out of `/auth/openid/{provider}`, or null. */
 export function openIdProviderFromPath(pathname: string | null | undefined): string | null
 
