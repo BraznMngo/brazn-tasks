@@ -11,7 +11,7 @@
 export function confirmationFrom(
 	search: string | null | undefined,
 	hash: string | null | undefined,
-): {kind: 'email' | 'deletion', token: string} | null
+): {kind: 'apple' | 'email' | 'deletion', token: string} | null
 
 /** Six outcomes, six sentences, and none of them is a status code. */
 export function confirmedSurface(state: {phase?: string, sentence?: string | null}): string

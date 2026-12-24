@@ -722,6 +722,13 @@
       }
     },
     "confirmed": {
+      "appleLink": {
+        "title": "Connect your Apple ID to ONE",
+        "body": "Press the button to connect the Apple ID to your ONE account. If this was not you, close this page.",
+        "action": "Connect Apple ID",
+        "doneTitle": "Your Apple ID is connected",
+        "doneBody": "Sign in with Apple again in the app."
+      },
       "title": "メールアドレスを確認しました",
       "body": "ありがとうございます。これでログインできます。",
       "signIn": "ログイン",

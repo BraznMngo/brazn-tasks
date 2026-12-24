@@ -74,7 +74,7 @@ func (n *AppleLinkNotification) ToMail(lang string) *notifications.Mail {
 		Subject(i18n.T(lang, "notifications.apple_link.subject")).
 		Greeting(i18n.T(lang, "notifications.greeting", n.User.GetName())).
 		Line(i18n.T(lang, "notifications.apple_link.confirm")).
-		Action(i18n.T(lang, "notifications.apple_link.action"), config.ServicePublicURL.GetString()+"?userEmailConfirm="+n.ConfirmToken).
+		Action(i18n.T(lang, "notifications.apple_link.action"), config.ServicePublicURL.GetString()+"one/confirmed.html?appleLinkConfirm="+n.ConfirmToken).
 		Line(i18n.T(lang, "notifications.apple_link.footer"))
 }
 
