@@ -809,4 +809,15 @@ describe('BRA-2281 - the account asked for, not the account the browser still ho
 		expect(document.getElementById('signInForm')).toBeNull()
 		expect(navigations()).toEqual(['https://cb.example/cb?code=one-time&state=s1'])
 	})
+
+	it.each([
+		['the provider list cannot be read', () => json({message: 'down'}, 500)],
+		['the instance does not offer the provider asked for', () => info()],
+	])('hands no old session to an app that asked for Google when %s', async (_label, answer) => {
+		await open(`?${APP}&provider=google`, answer(), SESSION(), CODE())
+
+		expect(codeRequests()).toHaveLength(0)
+		expect(navigations()).toHaveLength(0)
+		expect(document.getElementById('signInForm')).not.toBeNull()
+	})
 })
