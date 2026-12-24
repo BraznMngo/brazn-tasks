@@ -476,8 +476,12 @@ function startOpenIdSignIn(provider) {
     // leg replays the arrival exactly and `landAfterSignIn` makes the same
     // decision it would have made without the detour.
     const desktop = desktopAuthorizationFrom(location.search);
+    // The hints are spent once the person goes to the provider: replayed, they would send them again.
+    const query = new URLSearchParams(location.search);
+    query.delete('provider');
+    query.delete('login_hint');
     const destination = desktop !== null
-      ? location.pathname + location.search
+      ? `${location.pathname}?${query}`
       : destinationFromHash(location.hash);
     if (destination !== null) sessionStorage.setItem(OIDC_DESTINATION_KEY, destination);
   } catch {
@@ -606,6 +610,17 @@ export function signInHintsFrom(search, providers) {
   return {username: params.get('login_hint') ?? '', provider: provider ?? null};
 }
 
+/** Whether the session belongs to the address asked for. No address asked for takes any session. */
+async function sessionIsFor(address) {
+  if (address === '') return true;
+  try {
+    const user = await api.getCurrentUser();
+    return String(user?.email ?? '').toLowerCase() === address.trim().toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
 /** The provider key out of `/auth/openid/{provider}`, or null when this is not that address. */
 export function openIdProviderFromPath(pathname) {
   const match = /^\/auth\/openid\/([^/]+)\/?$/.exec(String(pathname ?? ''));
@@ -666,17 +681,22 @@ export async function boot() {
     return;
   }
 
+  const hints = signInHintsFrom(location.search, state.providers);
+
   // A SESSION THAT ALREADY EXISTS SKIPS THE FORM. This is what makes the
   // desktop application's second case work: somebody already signed in when the
   // application opens /oauth/authorize passes straight through, which is what
   // happens today. It matters on the other two addresses too — a person who is
-  // signed in and lands on /login should not be asked to sign in again.
-  if (await api.initSession()) {
+  // signed in and lands on /login should not be asked to sign in again. An
+  // application that asked for a provider, or for another address than the
+  // session's, gets what it asked for (BRA-2281). A provider asked for counts
+  // even when the instance's list could not be read.
+  const askedProvider = new URLSearchParams(location.search).get('provider');
+  if (await api.initSession() && !askedProvider && await sessionIsFor(hints.username)) {
     await landAfterSignIn();
     return;
   }
 
-  const hints = signInHintsFrom(location.search, state.providers);
   if (hints.provider !== null) {
     startOpenIdSignIn(hints.provider);
     return;
