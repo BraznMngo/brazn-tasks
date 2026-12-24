@@ -11,9 +11,9 @@
             "footer": "If you didn't create an account, you can safely ignore this email."
         },
         "apple_link": {
-            "subject": "Connect your Apple ID to ONE",
-            "confirm": "Somebody signed in with Apple and named your ONE account. Confirm to connect that Apple ID to your account.",
-            "action": "Connect Apple ID",
+            "subject": "Connect your Apple Account to ONE",
+            "confirm": "Somebody signed in with Apple and gave the email address of your ONE account. Confirm only if this was you. Their Apple Account can then sign in to your ONE account.",
+            "action": "Connect Apple Account",
             "footer": "If this was not you, ignore this email. Nothing is connected."
         },
         "password": {
