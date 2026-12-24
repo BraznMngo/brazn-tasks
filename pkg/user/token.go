@@ -48,6 +48,8 @@ const (
 	//
 	// It is removed with everything else by CleanupOldTokens after 24 hours.
 	TokenEmailConfirmed
+	// TokenAppleLink confirms an AppleLink (BRA-2284).
+	TokenAppleLink
 
 	tokenSize = 64
 )
@@ -167,7 +169,7 @@ func changeTokenKind(s *xorm.Session, id int64, kind TokenKind) (err error) {
 func CleanupOldTokens(s *xorm.Session) (deleted int64, err error) {
 	deleted, err = s.
 		Where("created < ?", time.Now().Add(time.Hour*24*-1)).
-		In("kind", TokenPasswordReset, TokenAccountDeletion, TokenEmailConfirm, TokenEmailConfirmed).
+		In("kind", TokenPasswordReset, TokenAccountDeletion, TokenEmailConfirm, TokenEmailConfirmed, TokenAppleLink).
 		Delete(&Token{})
 	return
 }

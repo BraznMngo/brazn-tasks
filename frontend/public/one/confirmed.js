@@ -57,8 +57,8 @@ import {
 /**
  * What this arrival is confirming, and with which token.
  *
- * Returns `{kind, token}` where kind is `email` or `deletion`, or null when the
- * address carries neither.
+ * Returns `{kind, token}` where kind is `apple`, `email` or `deletion`, or null
+ * when the address carries none of them.
  *
  * THE DELETION QUERY IS READ FIRST. An address carrying both is not a shape
  * anything produces, but if one ever arrived, treating it as the address
@@ -74,6 +74,10 @@ import {
  */
 export function confirmationFrom(search, hash) {
   const params = new URLSearchParams(String(search ?? '').replace(/^\?/, ''));
+
+  // Read before the address confirmation: this one waits for a press (BRA-2284).
+  const apple = params.get('appleLinkConfirm');
+  if (apple !== null && apple !== '') return {kind: 'apple', token: apple};
 
   const deletion = params.get('accountDeletionConfirm');
   if (deletion !== null && deletion !== '') return {kind: 'deletion', token: deletion};
@@ -109,6 +113,25 @@ export function confirmedSurface(state) {
       <div class="auth-result">
         <h1 class="auth-title">${tx('one.confirmed.workingTitle')}</h1>
         <p>${tx('one.confirmed.workingBody')}</p>
+      </div>`;
+  }
+
+  // Connecting an Apple ID waits for the press: a mail scanner that opens the
+  // link and runs its scripts must not connect anything (BRA-2284).
+  if (state.phase === 'apple-ask') {
+    return `${brandBlock()}
+      <div class="auth-result">
+        <h1 class="auth-title">${tx('one.confirmed.appleLink.title')}</h1>
+        <p>${tx('one.confirmed.appleLink.body')}</p>
+        <button type="button" class="auth-submit" data-action="confirmed-apple-link">${tx('one.confirmed.appleLink.action')}</button>
+      </div>`;
+  }
+
+  if (state.phase === 'apple-done') {
+    return `${brandBlock()}
+      <div class="auth-result">
+        <h1 class="auth-title">${tx('one.confirmed.appleLink.doneTitle')}</h1>
+        <p>${tx('one.confirmed.appleLink.doneBody')}</p>
       </div>`;
   }
 
@@ -211,7 +234,7 @@ async function confirmDeletion(token) {
   render();
 }
 
-async function confirmEmail(token) {
+async function confirmEmail(token, donePhase = 'done') {
   try {
     await api.confirmEmailAddress(token);
   } catch (err) {
@@ -223,17 +246,27 @@ async function confirmEmail(token) {
     return;
   }
 
-  state.phase = 'done';
+  state.phase = donePhase;
   render();
 }
 
 export async function boot() {
   if (typeof document === 'undefined') return;
 
+  let appleToken = null;
+
   document.addEventListener('click', (event) => {
     const el = event.target instanceof Element ? event.target.closest('[data-action]') : null;
-    if (el === null || el.getAttribute('data-action') !== 'confirmed-sign-in') return;
+    if (el === null) return;
     event.preventDefault();
+    if (el.getAttribute('data-action') === 'confirmed-apple-link') {
+      state.phase = 'working';
+      render();
+      // The server spends an Apple link's token on the same route as an address's.
+      confirmEmail(appleToken, 'apple-done');
+      return;
+    }
+    if (el.getAttribute('data-action') !== 'confirmed-sign-in') return;
     // The address this page was reached at travels in the FRAGMENT, so the
     // sign-in page can return the person here to finish, and no proxy or access
     // log sees the token on the way.
@@ -259,8 +292,13 @@ export async function boot() {
   // Recorded BEFORE the address bar is tidied, because it is what the sign-in
   // page needs to bring a signed-out person back to.
   state.returnTo = location.pathname + location.search;
+  if (confirmation.kind === 'apple') {
+    appleToken = confirmation.token;
+    state.phase = 'apple-ask';
+  }
   render();
   stripTokenFromAddress();
+  if (confirmation.kind === 'apple') return;
 
   if (confirmation.kind === 'deletion') {
     await confirmDeletion(confirmation.token);

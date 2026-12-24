@@ -85,29 +85,9 @@ type Provider struct {
 	Oauth2Config   *oauth2.Config `json:"-"`
 }
 
-// boolish decodes a JSON bool or the strings "true"/"false"/"1"/"0" — some
-// OIDC providers emit email_verified as a string.
-type boolish bool
-
-func (b *boolish) UnmarshalJSON(data []byte) error {
-	var raw any
-	if err := json.Unmarshal(data, &raw); err != nil {
-		return err
-	}
-	switch v := raw.(type) {
-	case bool:
-		*b = boolish(v)
-	case string:
-		*b = boolish(v == "true" || v == "1")
-	default:
-		*b = false
-	}
-	return nil
-}
-
 type claims struct {
 	Email              string                   `json:"email"`
-	EmailVerified      boolish                  `json:"email_verified"`
+	EmailVerified      utils.Boolish            `json:"email_verified"`
 	Name               string                   `json:"name"`
 	PreferredUsername  string                   `json:"preferred_username"`
 	Nickname           string                   `json:"nickname"`

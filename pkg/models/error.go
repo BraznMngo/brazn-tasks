@@ -2538,6 +2538,27 @@ func (err *ErrOAuthInvalidGrantType) HTTPError() web.HTTPError {
 	}
 }
 
+// ErrAppleSignIn is a refusal of the Sign in with Apple grant (BRA-2284). The
+// client tells them apart by Code.
+type ErrAppleSignIn web.HTTPError
+
+func (err ErrAppleSignIn) Error() string {
+	return err.Message
+}
+
+// HTTPError holds the http error description
+func (err ErrAppleSignIn) HTTPError() web.HTTPError {
+	return web.HTTPError(err)
+}
+
+// The refusals of the Sign in with Apple grant
+var (
+	ErrAppleNoAccount        = ErrAppleSignIn{HTTPCode: http.StatusForbidden, Code: 17008, Message: "There is no ONE account for this Apple Account."}
+	ErrAppleConfirmationSent = ErrAppleSignIn{HTTPCode: http.StatusConflict, Code: 17009, Message: "If there is an account with this email address, we sent it a mail. Confirm it, then sign in with Apple again."}
+	ErrAppleEmailHidden      = ErrAppleSignIn{HTTPCode: http.StatusConflict, Code: 17010, Message: "Apple hides your email address. Enter the address of your ONE account, if you have one."}
+	ErrAppleInvalid          = ErrAppleSignIn{HTTPCode: http.StatusBadRequest, Code: 17011, Message: "Apple did not confirm this sign-in. Please try again."}
+)
+
 // ====================
 // Time Tracking Errors
 // ====================

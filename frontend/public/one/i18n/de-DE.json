@@ -730,6 +730,13 @@
       }
     },
     "confirmed": {
+      "appleLink": {
+        "title": "Verbinde deinen Apple Account mit ONE",
+        "body": "Drück den Button, um diesen Apple Account mit deinem ONE-Konto zu verbinden. Danach kann man sich damit bei deinem ONE-Konto anmelden. Wenn du das nicht warst, schließ diese Seite.",
+        "action": "Apple Account verbinden",
+        "doneTitle": "Dein Apple Account ist verbunden",
+        "doneBody": "Melde dich in der App noch einmal mit Apple an."
+      },
       "title": "Deine E-Mail-Adresse ist bestätigt",
       "body": "Danke. Du kannst dich jetzt anmelden.",
       "signIn": "Anmelden",

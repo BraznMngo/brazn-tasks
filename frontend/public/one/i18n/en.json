@@ -730,6 +730,13 @@
       }
     },
     "confirmed": {
+      "appleLink": {
+        "title": "Connect your Apple Account to ONE",
+        "body": "Press the button to connect that Apple Account to your ONE account. It can then sign in to your ONE account. If this was not you, close this page.",
+        "action": "Connect Apple Account",
+        "doneTitle": "Your Apple Account is connected",
+        "doneBody": "Sign in with Apple again in the app."
+      },
       "title": "Your email address is confirmed",
       "body": "Thank you. You can sign in now.",
       "signIn": "Sign in",

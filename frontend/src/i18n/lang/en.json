@@ -230,6 +230,13 @@
         "addressMoves": "Changing this address moves your account. Your invoice keeps the address it was issued to."
       },
       "confirmed": {
+        "appleLink": {
+          "title": "Connect your Apple Account to ONE",
+          "body": "Press the button to connect that Apple Account to your ONE account. It can then sign in to your ONE account. If this was not you, close this page.",
+          "action": "Connect Apple Account",
+          "doneTitle": "Your Apple Account is connected",
+          "doneBody": "Sign in with Apple again in the app."
+        },
         "heading": "That is everything",
         "body": "Your address is confirmed. You can sign in now."
       },

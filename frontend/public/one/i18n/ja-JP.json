@@ -722,6 +722,13 @@
       }
     },
     "confirmed": {
+      "appleLink": {
+        "title": "Apple Account を ONE に連携する",
+        "body": "ボタンを押すと、その Apple Account が ONE アカウントに連携され、その Apple Account で ONE アカウントにログインできるようになります。心当たりがない場合は、このページを閉じてください。",
+        "action": "Apple Account を連携",
+        "doneTitle": "Apple Account を連携しました",
+        "doneBody": "アプリで、もう一度 Apple でサインインしてください。"
+      },
       "title": "メールアドレスを確認しました",
       "body": "ありがとうございます。これでログインできます。",
       "signIn": "ログイン",

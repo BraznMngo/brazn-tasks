@@ -722,6 +722,13 @@
       }
     },
     "confirmed": {
+      "appleLink": {
+        "title": "将你的 Apple 账户关联到 ONE",
+        "body": "点击按钮，将这个 Apple 账户关联到你的 ONE 账户。关联后，即可用它登录你的 ONE 账户。如果这不是你本人的操作，请关闭此页面。",
+        "action": "关联 Apple 账户",
+        "doneTitle": "你的 Apple 账户已关联",
+        "doneBody": "请在应用中重新“通过 Apple 登录”。"
+      },
       "title": "你的邮箱地址已确认",
       "body": "谢谢。现在可以登录了。",
       "signIn": "登录",
