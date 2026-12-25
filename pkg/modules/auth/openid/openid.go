@@ -593,8 +593,8 @@ func errManagedNoSignUp() error {
 
 // errManagedUsePassword is what somebody gets when they sign in with a provider
 // at an address that already has an account here, and that sign-in may not get
-// into it. A Google-verified address on a password account does get in, see
-// decideManagedFallbackMatch.
+// into it. A Google-verified address on a confirmed password account does get
+// in, see decideManagedFallbackMatch.
 //
 // There is no disclosure in saying so: the person has just proved to the
 // provider that they hold this mailbox, so they are being told something about
@@ -678,19 +678,22 @@ func existingUserForAddress(s *xorm.Session, email string) (*user.User, error) {
 // That adoption is the silent join BRA-1071 rules out on a managed instance,
 // with one exception: an address Google has verified is the same person as the
 // password account on it, so they get into that account and the password keeps
-// working. Off a managed instance it is stock behaviour.
+// working. An account waiting for its address to be confirmed is refused: a
+// signed-in person can set their account to somebody else's address, and that
+// somebody must not land in it. Off a managed instance it is stock behaviour.
 //
 // It is not the same guard as decideManagedSignUp and neither covers the other:
 // the deployed configuration carries emailfallback, so this is the one that
 // fires for an address that already has an account, and that one is what closes
 // the same hole on a deployment with no fallback configured at all.
-func decideManagedFallbackMatch(matched bool, cl *claims, provider *Provider, idToken *oidc.IDToken) error {
+func decideManagedFallbackMatch(matched bool, account *user.User, cl *claims, provider *Provider, idToken *oidc.IDToken) error {
 	// With these four true, fallbackSearchUsers puts the address into every
 	// lookup, so the matched account holds that address. Google issues its
 	// tokens with and without the scheme.
 	googleVerifiedAddress := strings.TrimPrefix(idToken.Issuer, "https://") == "accounts.google.com" &&
 		provider.EmailFallback && bool(cl.EmailVerified) && cl.Email != ""
-	if matched && config.BraznManagedMode.GetBool() && !googleVerifiedAddress {
+	if matched && config.BraznManagedMode.GetBool() &&
+		(!googleVerifiedAddress || account.Status == user.StatusEmailConfirmationRequired) {
 		return errManagedUsePassword()
 	}
 	return nil
@@ -792,7 +795,7 @@ func getOrCreateUser(ctx context.Context, s *xorm.Session, cl *claims, provider 
 			}
 		}
 
-		if err := decideManagedFallbackMatch(fallbackMatchFound, cl, provider, idToken); err != nil {
+		if err := decideManagedFallbackMatch(fallbackMatchFound, u, cl, provider, idToken); err != nil {
 			return nil, err
 		}
 	}

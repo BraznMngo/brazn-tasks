@@ -656,6 +656,27 @@ func TestGetOrCreateUserUnderManagedMode(t *testing.T) {
 		assert.Equal(t, int64(1), byPassword.ID)
 	})
 
+	// A signed-in person can set their account to somebody else's address. It is
+	// then unconfirmed, and the owner of the address must not land in it.
+	t.Run("an account waiting for address confirmation is not entered through Google", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		managedModeForTest(t, true)
+		s := db.NewSession()
+		defer s.Close()
+
+		_, err := s.ID(1).Cols("status").Update(&user.User{Status: user.StatusEmailConfirmationRequired})
+		require.NoError(t, err)
+
+		cl, provider, idToken := unmatchedGoogleSubject()
+		cl.Email = "user1@example.com"
+		provider.EmailFallback = true
+
+		_, err = getOrCreateUser(context.Background(), s, cl, provider, idToken, "")
+		var refusal *echo.HTTPError
+		require.ErrorAs(t, err, &refusal)
+		assert.Equal(t, http.StatusForbidden, refusal.Code)
+	})
+
 	t.Run("another provider's verified address does not get into the password account", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		managedModeForTest(t, true)
