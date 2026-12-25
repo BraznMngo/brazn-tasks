@@ -81,8 +81,9 @@ func TestUpdateEmailTakesEffectFromTheNewMailbox(t *testing.T) {
 	s := db.NewSession()
 	defer s.Close()
 
-	config.MailerEnabled.Set(true)
-	defer config.MailerEnabled.Set(false)
+	// Notifications faked: the real mail path reads users on a second connection,
+	// which the in-memory test database refuses while this session holds a write.
+	bra1475Mailable(t)
 
 	account := func() *User {
 		u, err := GetUserWithEmail(s, &User{ID: 1})

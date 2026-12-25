@@ -725,7 +725,7 @@ func TestGetOrCreateUserUnderManagedMode(t *testing.T) {
 
 		// user 14 in the fixtures, matched on issuer and subject - the path
 		// above the split, which must be untouched by any of this.
-		cl := &claims{Email: "user15@some.service.com"}
+		cl := &claims{Email: "another@some.service.com"}
 		idToken := &oidc.IDToken{Issuer: "https://some.service.com", Subject: "12345"}
 
 		u, err := getOrCreateUser(context.Background(), s, cl, &Provider{}, idToken, "")
@@ -733,7 +733,7 @@ func TestGetOrCreateUserUnderManagedMode(t *testing.T) {
 		require.NoError(t, s.Commit())
 		assert.Equal(t, int64(14), u.ID)
 		// The provider has not verified this address, so it is not taken over.
-		db.AssertMissing(t, "users", map[string]interface{}{"id": 14, "email": cl.Email})
+		db.AssertExists(t, "users", map[string]interface{}{"id": 14, "email": "user15@some.service.com"}, false)
 	})
 
 	// AC3. Carrying a token into a sign-in must change nothing: the person
