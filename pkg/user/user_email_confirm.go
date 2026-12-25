@@ -98,6 +98,17 @@ func ConfirmEmail(s *xorm.Session, c *EmailConfirm) (result *EmailConfirmResult,
 		return nil, err
 	}
 
+	// Somebody else may have taken the new address since the link was mailed.
+	if token.Email != "" {
+		taken, err := s.Where("email = ? AND id != ?", token.Email, user.ID).Exist(&User{})
+		if err != nil {
+			return nil, err
+		}
+		if taken {
+			return nil, ErrUserEmailExists{UserID: user.ID, Email: token.Email}
+		}
+	}
+
 	// Every other link outstanding for this user stops working, as it did
 	// before. This one survives with a kind nothing accepts, so a second click
 	// can be recognised rather than guessed at.
@@ -112,6 +123,14 @@ func ConfirmEmail(s *xorm.Session, c *EmailConfirm) (result *EmailConfirmResult,
 	if token.Kind == TokenAppleLink {
 		_, err = s.Where("user_id = ?", user.ID).Cols("confirmed").Update(&AppleLink{Confirmed: true})
 		if err != nil {
+			return nil, err
+		}
+		return &EmailConfirmResult{}, nil
+	}
+
+	// A change of address takes effect here, because the link was mailed to it.
+	if token.Email != "" {
+		if _, err := s.Where("id = ?", user.ID).Cols("email").Update(&User{Email: token.Email}); err != nil {
 			return nil, err
 		}
 		return &EmailConfirmResult{}, nil

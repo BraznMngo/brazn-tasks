@@ -18,6 +18,7 @@ package user
 
 import (
 	"context"
+	"errors"
 
 	"code.vikunja.io/api/pkg/config"
 	"code.vikunja.io/api/pkg/notifications"
@@ -47,7 +48,9 @@ func ChangeUserEmail(ctx context.Context, s *xorm.Session, u *User, password, ne
 	return UpdateEmail(s, &EmailUpdate{User: verified, NewEmail: newEmail})
 }
 
-// UpdateEmail lets a user update their email address
+// UpdateEmail asks for a new email address. An account never holds an address
+// nobody has proven, so nothing on it changes until the link mailed to the new
+// address is opened (ConfirmEmail).
 func UpdateEmail(s *xorm.Session, update *EmailUpdate) (err error) {
 
 	// Check the email is not already used
@@ -61,16 +64,18 @@ func UpdateEmail(s *xorm.Session, update *EmailUpdate) (err error) {
 		return ErrUserEmailExists{UserID: user.ID, Email: update.NewEmail}
 	}
 
-	// Set the user as unconfirmed and the new email address
 	update.User, err = GetUserWithEmail(s, &User{ID: update.User.ID})
 	if err != nil {
 		return
 	}
 
-	update.User.Email = update.NewEmail
-
-	// Send the confirmation mail
+	// Without a mailer nothing can prove the new address. A self-hosted
+	// instance takes it at once, as it always has.
 	if !config.MailerEnabled.GetBool() {
+		if config.BraznManagedMode.GetBool() {
+			return errors.New("a managed instance cannot change an email address without a mailer")
+		}
+		update.User.Email = update.NewEmail
 		update.User.Status = StatusActive
 		_, err = s.
 			Where("id = ?", update.User.ID).
@@ -79,12 +84,9 @@ func UpdateEmail(s *xorm.Session, update *EmailUpdate) (err error) {
 		return
 	}
 
-	update.User.Status = StatusEmailConfirmationRequired
-	_, err = s.
-		Where("id = ?", update.User.ID).
-		Cols("email", "status").
-		Update(update.User)
-	if err != nil {
+	// Only the newest request stays open: an earlier one may name a mistyped
+	// address.
+	if err = removeTokens(s, update.User, TokenEmailConfirm); err != nil {
 		return
 	}
 
@@ -92,14 +94,19 @@ func UpdateEmail(s *xorm.Session, update *EmailUpdate) (err error) {
 	if err != nil {
 		return
 	}
+	if _, err = s.ID(token.ID).Cols("email").Update(&Token{Email: update.NewEmail}); err != nil {
+		return
+	}
 
-	// Send the user a mail with a link to confirm the mail
+	// Send the link to the new address
+	recipient := *update.User
+	recipient.Email = update.NewEmail
 	n := &EmailConfirmNotification{
-		User:         update.User,
+		User:         &recipient,
 		IsNew:        false,
 		ConfirmToken: token.ClearTextToken,
 	}
 
-	err = notifications.Notify(update.User, n, s)
+	err = notifications.Notify(&recipient, n, s)
 	return
 }

@@ -678,30 +678,20 @@ func existingUserForAddress(s *xorm.Session, email string) (*user.User, error) {
 // That adoption is the silent join BRA-1071 rules out on a managed instance,
 // with one exception: an address Google has verified is the same person as the
 // password account on it, so they get into that account and the password keeps
-// working. An account waiting for its address to be confirmed is refused: a
-// signed-in person can set their account to somebody else's address, and that
-// somebody must not land in it. Off a managed instance it is stock behaviour.
+// working. Off a managed instance it is stock behaviour.
 //
 // It is not the same guard as decideManagedSignUp and neither covers the other:
 // the deployed configuration carries emailfallback, so this is the one that
 // fires for an address that already has an account, and that one is what closes
 // the same hole on a deployment with no fallback configured at all.
-func decideManagedFallbackMatch(matched bool, account *user.User, cl *claims, provider *Provider, idToken *oidc.IDToken) error {
+func decideManagedFallbackMatch(matched bool, cl *claims, provider *Provider, idToken *oidc.IDToken) error {
 	// With these four true, fallbackSearchUsers puts the address into every
 	// lookup, so the matched account holds that address. Google issues its
 	// tokens with and without the scheme.
 	googleVerifiedAddress := strings.TrimPrefix(idToken.Issuer, "https://") == "accounts.google.com" &&
 		provider.EmailFallback && bool(cl.EmailVerified) && cl.Email != ""
-	if !matched || !config.BraznManagedMode.GetBool() {
-		return nil
-	}
-	if !googleVerifiedAddress {
+	if matched && config.BraznManagedMode.GetBool() && !googleVerifiedAddress {
 		return errManagedUsePassword()
-	}
-	// Answered as the password answers it, so the sign-in page can say what to
-	// do: open the link in the mail.
-	if account.Status == user.StatusEmailConfirmationRequired {
-		return user.ErrEmailNotConfirmed{UserID: account.ID}
 	}
 	return nil
 }
@@ -802,7 +792,7 @@ func getOrCreateUser(ctx context.Context, s *xorm.Session, cl *claims, provider 
 			}
 		}
 
-		if err := decideManagedFallbackMatch(fallbackMatchFound, u, cl, provider, idToken); err != nil {
+		if err := decideManagedFallbackMatch(fallbackMatchFound, cl, provider, idToken); err != nil {
 			return nil, err
 		}
 	}
@@ -859,8 +849,9 @@ func getOrCreateUser(ctx context.Context, s *xorm.Session, cl *claims, provider 
 		}
 	} else if alreadyCreatedFromIssuer {
 
-		// try updating user.Name and/or user.Email if necessary
-		if cl.Email != u.Email {
+		// try updating user.Name and/or user.Email if necessary. Under managed
+		// mode only an address the provider has verified replaces the account's.
+		if cl.Email != u.Email && (bool(cl.EmailVerified) || !config.BraznManagedMode.GetBool()) {
 			u.Email = cl.Email
 		}
 		if cl.Name != u.Name {
