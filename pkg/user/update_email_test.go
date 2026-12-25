@@ -125,8 +125,19 @@ func TestUpdateEmailTakesEffectFromTheNewMailbox(t *testing.T) {
 
 	_, err = s.ID(2).Cols("email").Update(&User{Email: "user2@example.com"})
 	require.NoError(t, err)
+	// Mailed to the old address while the change was waiting.
+	lateReset, err := generateToken(s, before, TokenPasswordReset)
+	require.NoError(t, err)
+	apple, err := generateToken(s, before, TokenAppleLink)
+	require.NoError(t, err)
+
 	_, err = ConfirmEmail(s, &EmailConfirm{Token: "mailed"})
 	require.NoError(t, err)
 	assert.Equal(t, "moved@example.com", account().Email)
 	assert.Equal(t, StatusActive, account().Status)
+
+	_, err = ResetPassword(s, &PasswordReset{Token: lateReset.ClearTextToken, NewPassword: "a-third-password"})
+	assert.True(t, IsErrInvalidPasswordResetToken(err), "got %v", err)
+	_, err = ConfirmEmail(s, &EmailConfirm{Token: apple.ClearTextToken})
+	assert.True(t, IsErrInvalidEmailConfirmToken(err), "got %v", err)
 }

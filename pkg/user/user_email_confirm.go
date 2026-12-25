@@ -130,6 +130,13 @@ func ConfirmEmail(s *xorm.Session, c *EmailConfirm) (result *EmailConfirmResult,
 
 	// A change of address takes effect here, because the link was mailed to it.
 	if token.Email != "" {
+		// Links mailed to the old address end with it. The earlier confirmation
+		// links went above.
+		for _, kind := range []TokenKind{TokenPasswordReset, TokenAppleLink} {
+			if err := removeTokens(s, user, kind); err != nil {
+				return nil, err
+			}
+		}
 		if _, err := s.Where("id = ?", user.ID).Cols("email").Update(&User{Email: token.Email}); err != nil {
 			return nil, err
 		}
