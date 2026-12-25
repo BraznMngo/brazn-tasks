@@ -685,6 +685,7 @@
         "working": "Anmeldung läuft…",
         "or": "oder",
         "withProvider": "Weiter mit {provider}",
+        "withGoogle": "Über Google anmelden",
         "forgotPassword": "Passwort vergessen?",
         "noAccount": "Noch kein Konto? Hier klicken",
         "totp": "Bestätigungscode",

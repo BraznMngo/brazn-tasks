@@ -291,3 +291,40 @@ func TestBraznProvisioningWithPasswordAccountIsImmediatelyActive(t *testing.T) {
 		`{"username":"ready-on-arrival","password":"a-strong-password"}`, "", "")
 	require.Equal(t, 200, loginResp.Code, loginResp.Body.String())
 }
+
+// A website signup: the account exists, but the password does not get into it
+// until confirm_user says the mailed link was opened. Without a mailer of its
+// own the instance holds it all the same.
+func TestBraznProvisioningWithPasswordAwaitingConfirmation(t *testing.T) {
+	for _, mailer := range []bool{true, false} {
+		t.Run("mailer "+strconv.FormatBool(mailer), func(t *testing.T) {
+			config.MailerEnabled.Set(mailer)
+			defer config.MailerEnabled.Set(false)
+
+			env := newManagedEnv(t)
+			result := provisionedPasswordAccount(t, env.provision(
+				`{"awaiting_confirmation":true,"contract_version":"1","email":"held@example.com",`+
+					`"operation":"create_user_with_password","password":"a-strong-password","username":"held"}`))
+
+			login := func() *httptest.ResponseRecorder {
+				return humaRequest(t, env.e, http.MethodPost, "/api/v1/login",
+					`{"username":"held","password":"a-strong-password"}`, "", "")
+			}
+			confirm := func(email string) {
+				rec := env.provision(`{"contract_version":"1","email":"` + email +
+					`","operation":"confirm_user","user_id":"` + result.ID + `"}`)
+				require.Equal(t, 200, rec.Code, rec.Body.String())
+			}
+
+			refused := login()
+			assert.Equal(t, http.StatusPreconditionFailed, refused.Code, refused.Body.String())
+
+			confirm("somebody-else@example.com")
+			assert.Equal(t, http.StatusPreconditionFailed, login().Code)
+
+			confirm("held@example.com")
+			accepted := login()
+			assert.Equal(t, 200, accepted.Code, accepted.Body.String())
+		})
+	}
+}

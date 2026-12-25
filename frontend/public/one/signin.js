@@ -42,7 +42,6 @@ import {
   esc,
   forkErrorSentence,
   goToPage,
-  googleMark,
   installAuthLanguage,
   installPasswordReveal,
   loadStrings,
@@ -52,6 +51,25 @@ import {
   showError,
   tx,
 } from './auth-shell.js';
+
+/* One identity provider's button. Google's is the HTML of Google's button generator, with its
+ * CSS in one.css; the G is Google's gradient G and the words are in the page's language. */
+function providerButton(p) {
+  const action = `type="button" data-action="signin-openid" data-provider="${esc(p.key)}"`;
+  if (!String(p.auth_url).includes('//accounts.google.com/')) {
+    return `<button ${action} class="auth-alt">${tx('one.auth.signIn.withProvider', {provider: p.name ?? p.key})}</button>`;
+  }
+  return `<button ${action} class="gsi-material-button">
+  <div class="gsi-material-button-state"></div>
+  <div class="gsi-material-button-content-wrapper">
+    <div class="gsi-material-button-icon">
+      <img src="./google-g.v1.svg" width="20" height="20" alt="" style="display: block;">
+    </div>
+    <span class="gsi-material-button-contents">${tx('one.auth.signIn.withGoogle')}</span>
+    <span style="display: none;">${tx('one.auth.signIn.withGoogle')}</span>
+  </div>
+</button>`;
+}
 
 /* ------------------------------------------------------------------ *
  * 1. The server's answers this page must tell apart
@@ -204,9 +222,7 @@ export function signInSurface(state) {
 
   const providers = state.providers ?? [];
   const google = providers.length === 0 ? '' : `
-    ${providers.map(p => `<button type="button" class="auth-alt" data-action="signin-openid" data-provider="${esc(p.key)}">
-      ${googleMark()}${tx('one.auth.signIn.withProvider', {provider: p.name ?? p.key})}
-    </button>`).join('')}
+    ${providers.map(providerButton).join('')}
     <p class="auth-or"><span>${tx('one.auth.signIn.or')}</span></p>`;
 
   // The totp field appears only after the server has asked for it, so an
@@ -566,6 +582,10 @@ async function completeOpenIdReturn(providerKey) {
     });
   } catch (err) {
     render();
+    if (err instanceof api.ForkError && err.code === CODE_EMAIL_NOT_CONFIRMED) {
+      showError(t('one.auth.signIn.emailNotConfirmed'));
+      return;
+    }
     showError(err instanceof api.ForkError
       ? forkErrorSentence(err, 'one.auth.signIn.providerFailed')
       : t('one.auth.signIn.providerFailed'));

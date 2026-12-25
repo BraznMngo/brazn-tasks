@@ -98,7 +98,7 @@ func TestUsernameAvailabilityAgreesWithWhatRegistrationDOES(t *testing.T) {
 
 	// The authority accepts exactly what the advice called free.
 	created, err := CreateProvisionedUserWithPassword(
-		context.Background(), "availability@example.com", name, "a-password-12345")
+		context.Background(), "availability@example.com", name, "a-password-12345", false)
 	require.NoError(t, err, "a name reported available must actually be registrable")
 	require.NotNil(t, created)
 
@@ -108,7 +108,7 @@ func TestUsernameAvailabilityAgreesWithWhatRegistrationDOES(t *testing.T) {
 
 	// And the authority refuses exactly what the advice now calls taken.
 	_, err = CreateProvisionedUserWithPassword(
-		context.Background(), "second@example.com", name, "a-password-12345")
+		context.Background(), "second@example.com", name, "a-password-12345", false)
 	require.ErrorIs(t, err, ErrPasswordAccountEmailOrUsernameTaken,
 		"a name reported taken must actually be refused")
 }
@@ -128,14 +128,14 @@ func TestUsernameAvailabilityAndRegistrationAgreeOnCASE(t *testing.T) {
 	upper := strings.ToUpper(lower)
 
 	_, err := CreateProvisionedUserWithPassword(
-		context.Background(), "case@example.com", lower, "a-password-12345")
+		context.Background(), "case@example.com", lower, "a-password-12345", false)
 	require.NoError(t, err)
 
 	advice, err := CheckUsernameAvailability(upper)
 	require.NoError(t, err)
 
 	_, authority := CreateProvisionedUserWithPassword(
-		context.Background(), "case2@example.com", upper, "a-password-12345")
+		context.Background(), "case2@example.com", upper, "a-password-12345", false)
 	refused := authority != nil
 
 	assert.Equal(t, advice == UsernameTaken, refused,

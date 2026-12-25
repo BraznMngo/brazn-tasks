@@ -24,6 +24,7 @@ import (
 	"code.vikunja.io/api/pkg/cron"
 	"code.vikunja.io/api/pkg/db"
 	"code.vikunja.io/api/pkg/log"
+	"code.vikunja.io/api/pkg/user"
 	"code.vikunja.io/api/pkg/utils"
 	"code.vikunja.io/api/pkg/web"
 
@@ -97,6 +98,16 @@ type SessionOIDCData struct {
 // Returns the session with RefreshToken populated (cleartext, shown only once).
 // Pass oidc for OpenID Connect logins to persist the logout data; nil otherwise.
 func CreateSession(s *xorm.Session, userID int64, deviceInfo, ipAddress string, isLongSession bool, oidc *SessionOIDCData) (*Session, error) {
+	// Every sign-in ends here, so this is the one place that keeps an account
+	// whose address nobody has proven from being entered.
+	held, err := s.Where("id = ? AND status = ?", userID, user.StatusEmailConfirmationRequired).Exist(&user.User{})
+	if err != nil {
+		return nil, err
+	}
+	if held {
+		return nil, user.ErrEmailNotConfirmed{UserID: userID}
+	}
+
 	rawToken, hash, err := generateHashedToken()
 	if err != nil {
 		return nil, err

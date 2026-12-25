@@ -398,7 +398,7 @@ var ErrPasswordAccountEmailOrUsernameTaken = errors.New(
 // hash (user.HashPassword, called from user.CreateUserConfirmLater) - this
 // function never hashes it itself, never logs it, and never stores it any
 // other way.
-func CreateProvisionedUserWithPassword(ctx context.Context, email, username, password string) (*user.User, error) {
+func CreateProvisionedUserWithPassword(ctx context.Context, email, username, password string, awaitingConfirmation bool) (*user.User, error) {
 	s := db.NewSession()
 	defer s.Close()
 	// Discards events queued during a rolled-back transaction; a no-op once
@@ -419,13 +419,10 @@ func CreateProvisionedUserWithPassword(ctx context.Context, email, username, pas
 
 	// RegisterUserConfirmLater rather than RegisterUser: a new account needs
 	// its Inbox and its default saved filters too (matching
-	// registerUserForMailbox below), but NOT a confirmation mail. The commercial service
-	// already required a working, receiving mailbox to reach this call at all
-	// - a checkout, or a trial start, both prove the address before this
-	// operation is ever signed - so re-gating the account on a second proof
-	// of the same fact would leave the customer unable to log in the moment
-	// this call returns, which defeats BRA-1335's entire point: the account
-	// is supposed to be immediately usable.
+	// registerUserForMailbox below), but NOT a confirmation mail of this
+	// instance's own: where an address still has to be proved, the commercial
+	// service mails the link. After a paid checkout, or for an invited member,
+	// the account is usable the moment this call returns.
 	//
 	// checkIfUserExists inside it is what catches a username, or an email,
 	// that already belongs to some OTHER account this call did not just
@@ -452,12 +449,21 @@ func CreateProvisionedUserWithPassword(ctx context.Context, email, username, pas
 	// row rather than something worth deleting - the same shape a normal
 	// customer's account is in the instant after they click their own
 	// confirmation link.
-	if confirm != nil {
-		if err := user.SetUserStatus(s, created, user.StatusActive); err != nil {
+	//
+	// awaitingConfirmation is the website signup, where the commercial service
+	// mails its own link and sends confirm_user once it is opened. Until then the
+	// account stays unconfirmed, which every sign-in refuses - whether or not
+	// this instance has a mailer of its own.
+	status := user.StatusActive
+	if awaitingConfirmation {
+		status = user.StatusEmailConfirmationRequired
+	}
+	if confirm != nil || awaitingConfirmation {
+		if err := user.SetUserStatus(s, created, status); err != nil {
 			_ = s.Rollback()
 			return nil, err
 		}
-		created.Status = user.StatusActive
+		created.Status = status
 	}
 
 	if err := bindClaim(s, claim, created.ID); err != nil {
@@ -472,6 +478,33 @@ func CreateProvisionedUserWithPassword(ctx context.Context, email, username, pas
 
 	events.DispatchPending(ctx, s)
 	return created, nil
+}
+
+// ConfirmProvisionedUser answers a confirm_user request: the person opened the
+// link mailed to this address, so an account still waiting for that proof
+// becomes usable.
+//
+// ONLY THAT ONE TRANSITION, AND ONLY FOR THAT ADDRESS. An account that is
+// active, disabled or locked is left as it is, and so is one whose address has
+// changed since the link was mailed: the link proves nothing about the new one.
+// Nothing to do is success, so a link opened twice answers the same way.
+func ConfirmProvisionedUser(subject, email string) error {
+	id, ok := parseSubjectID(subject)
+	if !ok {
+		return nil
+	}
+
+	s := db.NewSession()
+	defer s.Close()
+
+	_, err := s.Where("id = ? AND email = ? AND status = ?", id, email, user.StatusEmailConfirmationRequired).
+		Cols("status").
+		Update(&user.User{Status: user.StatusActive})
+	if err != nil {
+		_ = s.Rollback()
+		return err
+	}
+	return s.Commit()
 }
 
 // MailboxForSubject answers a resolve_mailbox request: the current address of

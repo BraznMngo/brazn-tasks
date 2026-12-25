@@ -677,6 +677,7 @@
         "working": "ログインしています…",
         "or": "または",
         "withProvider": "{provider} で続ける",
+        "withGoogle": "Googleでログイン",
         "forgotPassword": "パスワードをお忘れですか？",
         "noAccount": "アカウントをお持ちでない方はこちら",
         "totp": "認証コード",

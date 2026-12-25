@@ -79,9 +79,6 @@ func exchangeApple(ctx context.Context, req *TokenRequest, deviceInfo, ipAddress
 	if err != nil {
 		return nil, err
 	}
-	if u.Status == user.StatusEmailConfirmationRequired {
-		return nil, user.ErrEmailNotConfirmed{UserID: u.ID}
-	}
 	// The grant has no passcode, so an account with two-factor sign-in uses the browser.
 	totp, err := user.TOTPEnabledForUser(s, u)
 	if err != nil {

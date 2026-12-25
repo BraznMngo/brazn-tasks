@@ -591,14 +591,13 @@ func errManagedNoSignUp() error {
 		"There is no ONE account for this email address. Please subscribe to ONE first.")
 }
 
-// errManagedUsePassword is what somebody gets when they sign in with Google at
-// an address that already has an account here.
+// errManagedUsePassword is what somebody gets when they sign in with a provider
+// at an address that already has an account here, and that sign-in may not get
+// into it. A Google-verified address on a confirmed password account does get
+// in, see decideManagedFallbackMatch.
 //
-// GOOGLE AND A PASSWORD ON ONE ADDRESS DO NOT JOIN AUTOMATICALLY (BRA-1071).
-// Adopting the existing account would mean whoever controls the mailbox
-// controls the account, which is exactly the property a password exists to
-// deny. There is no disclosure in saying so: the person has just proved to
-// Google that they hold this mailbox, so they are being told something about
+// There is no disclosure in saying so: the person has just proved to the
+// provider that they hold this mailbox, so they are being told something about
 // their own address.
 //
 // The sentence is BRA-1475's, quoted in the ticket and shipped as written. IT
@@ -676,15 +675,22 @@ func existingUserForAddress(s *xorm.Session, email string) (*user.User, error) {
 // decideManagedFallbackMatch refuses to adopt an account that was matched by
 // address or username rather than by this provider's subject.
 //
-// That adoption is the silent join BRA-1071 rules out on a managed instance. It
-// stays exactly as it was everywhere else, which is stock behaviour.
+// That adoption is the silent join BRA-1071 rules out on a managed instance,
+// with one exception: an address Google has verified is the same person as the
+// password account on it, so they get into that account and the password keeps
+// working. Off a managed instance it is stock behaviour.
 //
 // It is not the same guard as decideManagedSignUp and neither covers the other:
 // the deployed configuration carries emailfallback, so this is the one that
 // fires for an address that already has an account, and that one is what closes
 // the same hole on a deployment with no fallback configured at all.
-func decideManagedFallbackMatch(matched bool) error {
-	if matched && config.BraznManagedMode.GetBool() {
+func decideManagedFallbackMatch(matched bool, cl *claims, provider *Provider, idToken *oidc.IDToken) error {
+	// With these four true, fallbackSearchUsers puts the address into every
+	// lookup, so the matched account holds that address. Google issues its
+	// tokens with and without the scheme.
+	googleVerifiedAddress := strings.TrimPrefix(idToken.Issuer, "https://") == "accounts.google.com" &&
+		provider.EmailFallback && bool(cl.EmailVerified) && cl.Email != ""
+	if matched && config.BraznManagedMode.GetBool() && !googleVerifiedAddress {
 		return errManagedUsePassword()
 	}
 	return nil
@@ -744,6 +750,12 @@ func redeemManagedSignUp(ctx context.Context, signupToken string, userID int64, 
 	return nil
 }
 
+// takesProviderAddress answers whether the provider's address replaces the
+// account's. Under managed mode only an address the provider has verified does.
+func takesProviderAddress(cl *claims, u *user.User) bool {
+	return cl.Email != u.Email && (bool(cl.EmailVerified) || !config.BraznManagedMode.GetBool())
+}
+
 func getOrCreateUser(ctx context.Context, s *xorm.Session, cl *claims, provider *Provider, idToken *oidc.IDToken, signupToken string) (u *user.User, err error) {
 
 	// set defaults
@@ -786,7 +798,7 @@ func getOrCreateUser(ctx context.Context, s *xorm.Session, cl *claims, provider 
 			}
 		}
 
-		if err := decideManagedFallbackMatch(fallbackMatchFound); err != nil {
+		if err := decideManagedFallbackMatch(fallbackMatchFound, cl, provider, idToken); err != nil {
 			return nil, err
 		}
 	}
@@ -844,7 +856,7 @@ func getOrCreateUser(ctx context.Context, s *xorm.Session, cl *claims, provider 
 	} else if alreadyCreatedFromIssuer {
 
 		// try updating user.Name and/or user.Email if necessary
-		if cl.Email != u.Email {
+		if takesProviderAddress(cl, u) {
 			u.Email = cl.Email
 		}
 		if cl.Name != u.Name {

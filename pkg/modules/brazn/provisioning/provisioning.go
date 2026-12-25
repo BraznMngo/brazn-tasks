@@ -164,6 +164,11 @@ const (
 	// on how often is the COMMERCIAL layer's, per invitation, because this
 	// channel has no notion of who is asking.
 	OperationUsernameAvailable = "username_available"
+
+	// OperationConfirmUser says that the person opened the link in the signup
+	// mail, so the account created with awaiting_confirmation may now be
+	// signed in to.
+	OperationConfirmUser = "confirm_user"
 )
 
 // maxMailboxLength is users.email's column width. An address past it is
@@ -427,6 +432,9 @@ type CreateUserWithPassword struct {
 	// process that can see it before models.CreateProvisionedUserWithPassword
 	// turns it into a bcrypt hash and lets the plaintext go out of scope.
 	Password string `json:"password"`
+	// AwaitingConfirmation keeps the new account out of every sign-in until a
+	// confirm_user arrives for it. Absent means usable at once.
+	AwaitingConfirmation bool `json:"awaiting_confirmation,omitempty"`
 }
 
 // JoinTeam is the whole signed payload of a join_team operation (BRA-1475): one
@@ -810,6 +818,28 @@ func DecodeJoinTeam(payload json.RawMessage) (*JoinTeam, error) {
 	if !commercialID.MatchString(request.OrganizationID) ||
 		!commercialID.MatchString(request.UserID) ||
 		!commercialID.MatchString(request.TeamID) {
+		return nil, ErrInvalidRequest
+	}
+	return request, nil
+}
+
+// ConfirmUser names one account and the address its signup link was mailed to.
+type ConfirmUser struct {
+	ContractVersion string `json:"contract_version"`
+	Operation       string `json:"operation"`
+	UserID          string `json:"user_id"`
+	Email           string `json:"email"`
+}
+
+// DecodeConfirmUser reads a verified payload as a confirm_user request.
+func DecodeConfirmUser(payload json.RawMessage) (*ConfirmUser, error) {
+	request := &ConfirmUser{}
+	if err := decodeExactly(payload, request); err != nil {
+		return nil, err
+	}
+	if request.ContractVersion != ContractVersion || request.Operation != OperationConfirmUser ||
+		!commercialID.MatchString(request.UserID) ||
+		len(request.Email) > maxMailboxLength || !strings.Contains(request.Email, "@") {
 		return nil, ErrInvalidRequest
 	}
 	return request, nil

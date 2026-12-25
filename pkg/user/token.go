@@ -63,6 +63,9 @@ type Token struct {
 	ClearTextToken string    `xorm:"-" json:"token" readOnly:"true" doc:"The token in clear text. Only returned once when the token is created; never on subsequent reads."`
 	Kind           TokenKind `xorm:"not null" json:"-"`
 	Created        time.Time `xorm:"created not null" json:"created" readOnly:"true" doc:"A timestamp when this token was created. You cannot change this value."`
+	// Email is the new address a TokenEmailConfirm was mailed to when it asks
+	// for a change of address, and empty on every other token.
+	Email string `xorm:"varchar(250) null" json:"-"`
 }
 
 // TableName returns the real table name for user tokens

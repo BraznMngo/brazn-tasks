@@ -1964,17 +1964,13 @@ registerActions({
     if (next === '') return;
     try {
       await api.changeEmail(next, secretValue('emailPassword'));
-      // The address will NOT come back changed today — no route returns it (see `accountEmail`) —
-      // but `status` moves to email-confirmation-required when the mailer is on
-      // (pkg/user/update_email.go:82), so the account is re-read rather than assumed unchanged.
-      await reloadUser();
+      // Nothing on the account changes until the link mailed to the new address is opened.
     } catch (err) {
       reportModalFailure(err);
       return;
     }
     closeModal();
-    toast(t('user.settings.updateEmailSuccess'));
-    requestRender();
+    toast(t('one.password.request.sentTitle'));
   },
 
   'change-password': () => {

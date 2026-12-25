@@ -677,6 +677,7 @@
         "working": "Connexion en cours…",
         "or": "ou",
         "withProvider": "Continuer avec {provider}",
+        "withGoogle": "Se connecter avec Google",
         "forgotPassword": "Mot de passe oublié ?",
         "noAccount": "Vous n’avez pas encore de compte ? Cliquez ici",
         "totp": "Code de vérification",
