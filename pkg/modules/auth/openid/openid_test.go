@@ -632,9 +632,50 @@ func TestGetOrCreateUserUnderManagedMode(t *testing.T) {
 		db.AssertMissing(t, "users", map[string]interface{}{"email": cl.Email})
 	})
 
-	// Google and a password on one address do not join automatically. user1 in
-	// the fixtures holds this address with the local issuer.
-	t.Run("an address that already has an account is never adopted", func(t *testing.T) {
+	// user1 in the fixtures holds this address with the local issuer and a
+	// password. Google gets into that account and the password still works.
+	t.Run("a Google-verified address and the password both get into the account", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		managedModeForTest(t, true)
+		s := db.NewSession()
+		defer s.Close()
+
+		cl, provider, idToken := unmatchedGoogleSubject()
+		cl.Email = "user1@example.com"
+		provider.EmailFallback = true
+
+		byGoogle, err := getOrCreateUser(context.Background(), s, cl, provider, idToken, "")
+		require.NoError(t, err)
+		require.NoError(t, s.Commit())
+		assert.Equal(t, int64(1), byGoogle.ID)
+
+		s2 := db.NewSession()
+		defer s2.Close()
+		byPassword, err := user.CheckUserCredentials(context.Background(), s2, &user.Login{Username: "user1", Password: "12345678"})
+		require.NoError(t, err)
+		assert.Equal(t, int64(1), byPassword.ID)
+	})
+
+	t.Run("another provider's verified address does not get into the password account", func(t *testing.T) {
+		db.LoadAndAssertFixtures(t)
+		managedModeForTest(t, true)
+		s := db.NewSession()
+		defer s.Close()
+
+		cl, provider, idToken := unmatchedGoogleSubject()
+		cl.Email = "user1@example.com"
+		provider.EmailFallback = true
+		idToken.Issuer = "https://appleid.apple.com"
+
+		_, err := getOrCreateUser(context.Background(), s, cl, provider, idToken, "")
+		var refusal *echo.HTTPError
+		require.ErrorAs(t, err, &refusal)
+		assert.Equal(t, http.StatusForbidden, refusal.Code)
+	})
+
+	// Without the provider's email fallback nothing matches the address to an
+	// account, and a sign-up on a taken address is refused.
+	t.Run("an address that already has an account is never signed up again", func(t *testing.T) {
 		db.LoadAndAssertFixtures(t)
 		managedModeForTest(t, true)
 		record := stubRedemption(t, http.StatusOK, `{"result":"redeemed"}`)
