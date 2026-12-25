@@ -35,14 +35,13 @@
 'use strict';
 
 import * as api from './api.js';
-import {currentLocale, t} from './i18n.js';
+import {t} from './i18n.js';
 import {
   bannerBlock,
   brandBlock,
   esc,
   forkErrorSentence,
   goToPage,
-  googleMark,
   installAuthLanguage,
   installPasswordReveal,
   loadStrings,
@@ -53,24 +52,23 @@ import {
   tx,
 } from './auth-shell.js';
 
-/* Google's own button artwork, unchanged, for each language that has its two files
- * (google-signin-{light,dark}-<language>.v1.svg). The value is the words in the picture.
- * A language without an entry gets the drawn button with its catalogue's words. */
-const GOOGLE_ARTWORK = {en: 'Sign in with Google'};
-
-/** One identity provider's button. */
+/* One identity provider's button. Google's is the HTML of Google's button generator, with its
+ * CSS in one.css; the G is Google's gradient G and the words are in the page's language. */
 function providerButton(p) {
   const action = `type="button" data-action="signin-openid" data-provider="${esc(p.key)}"`;
-  const locale = currentLocale();
-  const words = GOOGLE_ARTWORK[locale];
-  if (words === undefined || !String(p.auth_url).includes('//accounts.google.com/')) {
-    return `<button ${action} class="auth-alt">
-      ${googleMark()}${tx('one.auth.signIn.withProvider', {provider: p.name ?? p.key})}
-    </button>`;
+  if (!String(p.auth_url).includes('//accounts.google.com/')) {
+    return `<button ${action} class="auth-alt">${tx('one.auth.signIn.withProvider', {provider: p.name ?? p.key})}</button>`;
   }
-  // CSS shows the one picture of the pair that fits the theme, as it does for the logo.
-  const artwork = theme => `<img class="${theme}" src="./google-signin-${theme}-${locale}.v1.svg" width="180" height="40" alt="${words}">`;
-  return `<button ${action} class="auth-google">${artwork('light')}${artwork('dark')}</button>`;
+  return `<button ${action} class="gsi-material-button">
+  <div class="gsi-material-button-state"></div>
+  <div class="gsi-material-button-content-wrapper">
+    <div class="gsi-material-button-icon">
+      <img src="./google-g.v1.svg" width="20" height="20" alt="" style="display: block;">
+    </div>
+    <span class="gsi-material-button-contents">${tx('one.auth.signIn.withGoogle')}</span>
+    <span style="display: none;">${tx('one.auth.signIn.withGoogle')}</span>
+  </div>
+</button>`;
 }
 
 /* ------------------------------------------------------------------ *

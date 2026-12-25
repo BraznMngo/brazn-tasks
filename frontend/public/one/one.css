@@ -372,14 +372,14 @@ a.btn{color:inherit;text-decoration:none}
    .dark class app.js sets from color_schema, and SPEC-UI §5.2 rules out swapping src in JS, so
    the pair must be hidden by the same three-state selectors the palette uses. Cost: the second
    file is fetched (~10 KB, immutable-cached) and never painted. */
-.brand-logo.dark,.auth-google .dark{display:none}
+.brand-logo.dark{display:none}
 @media screen {
-  :root.dark .brand-logo.light,:root.dark .auth-google .light{display:none}
-  :root.dark .brand-logo.dark,:root.dark .auth-google .dark{display:inline-block}
+  :root.dark .brand-logo.light{display:none}
+  :root.dark .brand-logo.dark{display:inline-block}
 }
 @media screen and (prefers-color-scheme: dark) {
-  :root:not(.light) .brand-logo.light,:root:not(.light) .auth-google .light{display:none}
-  :root:not(.light) .brand-logo.dark,:root:not(.light) .auth-google .dark{display:inline-block}
+  :root:not(.light) .brand-logo.light{display:none}
+  :root:not(.light) .brand-logo.dark{display:inline-block}
 }
 .product-label,.settings-title{font-size:36px;letter-spacing:-.035em;font-weight:820;color:var(--grey-500);line-height:1}
 
@@ -854,15 +854,132 @@ a.btn{color:inherit;text-decoration:none}
 .auth-submit:active:enabled{transform:translateY(0) scale(.985)}
 .auth-submit:disabled{opacity:.45;cursor:not-allowed}
 
-/* Google, and the divider above it. Same height and weight as the submit so the
+/* Another provider, and the divider above it. Same height and weight as the submit so the
    two read as one column rather than as a primary and an afterthought. */
 .auth-alt{width:100%;min-height:48px;padding:0 21px;display:inline-flex;align-items:center;justify-content:center;gap:10px;border:1px solid var(--input-border-color);border-radius:14px;background:var(--scheme-main);color:var(--text-strong);font:inherit;font-size:15px;font-weight:640;cursor:pointer;transition:background .14s ease,border-color .14s ease}
 .auth-alt:hover{background:var(--grey-100)}
-.auth-alt svg{width:18px;height:18px;flex-shrink:0}
-/* Google's artwork carries its own ground and border, so the button adds none. Only the
-   height is set, so the picture keeps its proportions. */
-.auth-google{width:fit-content;margin-inline:auto;display:flex;padding:0;border:0;border-radius:5px;background:none;cursor:pointer}
-.auth-google img{block-size:48px;inline-size:auto}
+/* Google's sign-in button: the light CSS of Google's button generator, unchanged, then the
+   declarations in which its dark CSS differs, under the page's theme selectors. */
+.gsi-material-button {
+  -moz-user-select: none;
+  -webkit-user-select: none;
+  -ms-user-select: none;
+  -webkit-appearance: none;
+  background-color: WHITE;
+  background-image: none;
+  border: 1px solid #747775;
+  -webkit-border-radius: 4px;
+  border-radius: 4px;
+  -webkit-box-sizing: border-box;
+  box-sizing: border-box;
+  color: #1f1f1f;
+  cursor: pointer;
+  font-family: 'Roboto', arial, sans-serif;
+  font-size: 14px;
+  height: 40px;
+  letter-spacing: 0.25px;
+  outline: none;
+  overflow: hidden;
+  padding: 0 12px;
+  position: relative;
+  text-align: center;
+  -webkit-transition: background-color .218s, border-color .218s, box-shadow .218s;
+  transition: background-color .218s, border-color .218s, box-shadow .218s;
+  vertical-align: middle;
+  white-space: nowrap;
+  width: auto;
+  max-width: 400px;
+  min-width: min-content;
+}
+
+.gsi-material-button .gsi-material-button-icon {
+  height: 20px;
+  margin-right: 10px;
+  min-width: 20px;
+  width: 20px;
+}
+
+.gsi-material-button .gsi-material-button-content-wrapper {
+  -webkit-align-items: center;
+  align-items: center;
+  display: flex;
+  -webkit-flex-direction: row;
+  flex-direction: row;
+  -webkit-flex-wrap: nowrap;
+  flex-wrap: nowrap;
+  height: 100%;
+  justify-content: space-between;
+  position: relative;
+  width: 100%;
+}
+
+.gsi-material-button .gsi-material-button-contents {
+  -webkit-flex-grow: 1;
+  flex-grow: 1;
+  font-family: 'Roboto', arial, sans-serif;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: top;
+}
+
+.gsi-material-button .gsi-material-button-state {
+  -webkit-transition: opacity .218s;
+  transition: opacity .218s;
+  bottom: 0;
+  left: 0;
+  opacity: 0;
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+
+.gsi-material-button:disabled {
+  cursor: default;
+  background-color: #ffffff61;
+  border-color: #1f1f1f1f;
+}
+
+.gsi-material-button:disabled .gsi-material-button-contents {
+  opacity: 38%;
+}
+
+.gsi-material-button:disabled .gsi-material-button-icon {
+  opacity: 38%;
+}
+
+.gsi-material-button:not(:disabled):active .gsi-material-button-state, 
+.gsi-material-button:not(:disabled):focus .gsi-material-button-state {
+  background-color: #303030;
+  opacity: 12%;
+}
+
+.gsi-material-button:not(:disabled):hover {
+  -webkit-box-shadow: 0 1px 2px 0 rgba(60, 64, 67, .30), 0 1px 3px 1px rgba(60, 64, 67, .15);
+  box-shadow: 0 1px 2px 0 rgba(60, 64, 67, .30), 0 1px 3px 1px rgba(60, 64, 67, .15);
+}
+
+.gsi-material-button:not(:disabled):hover .gsi-material-button-state {
+  background-color: #303030;
+  opacity: 8%;
+}
+@media screen {
+  :root.dark .gsi-material-button{background-color:#131314;color:#e3e3e3;border-color:#8e918f}
+  :root.dark .gsi-material-button:disabled{background-color:#13131461;border-color:#8e918f1f}
+  :root.dark .gsi-material-button:disabled .gsi-material-button-state{background-color:#e3e3e31f}
+  :root.dark .gsi-material-button:not(:disabled):active .gsi-material-button-state,
+  :root.dark .gsi-material-button:not(:disabled):focus .gsi-material-button-state{background-color:white}
+  :root.dark .gsi-material-button:not(:disabled):hover .gsi-material-button-state{background-color:white}
+}
+@media screen and (prefers-color-scheme: dark) {
+  :root:not(.light) .gsi-material-button{background-color:#131314;color:#e3e3e3;border-color:#8e918f}
+  :root:not(.light) .gsi-material-button:disabled{background-color:#13131461;border-color:#8e918f1f}
+  :root:not(.light) .gsi-material-button:disabled .gsi-material-button-state{background-color:#e3e3e31f}
+  :root:not(.light) .gsi-material-button:not(:disabled):active .gsi-material-button-state,
+  :root:not(.light) .gsi-material-button:not(:disabled):focus .gsi-material-button-state{background-color:white}
+  :root:not(.light) .gsi-material-button:not(:disabled):hover .gsi-material-button-state{background-color:white}
+}
+.auth-card .gsi-material-button{align-self:center;justify-self:center}
 .auth-or{display:flex;align-items:center;gap:12px;color:var(--text-muted);font-size:12px}
 .auth-or::before,.auth-or::after{content:"";flex:1;height:1px;background:var(--border)}
 

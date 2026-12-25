@@ -685,6 +685,7 @@
         "working": "Signing you in…",
         "or": "or",
         "withProvider": "Continue with {provider}",
+        "withGoogle": "Sign in with Google",
         "forgotPassword": "Forgotten your password?",
         "noAccount": "you don't have an account yet? click here",
         "totp": "Authentication code",

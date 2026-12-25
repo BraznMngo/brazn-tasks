@@ -48,9 +48,6 @@ export function pageUrl(name: string, parts?: {search?: string, hash?: string}):
 /** Navigate to one of ours, unless we are already standing on it. True when it navigated. */
 export function goToPage(name: string, parts?: {search?: string, hash?: string}): boolean
 
-/** The official four-colour Google mark, as inline SVG. */
-export function googleMark(): string
-
 /** The server's own sentence when it sent one, else the catalogue fallback. */
 export function forkErrorSentence(err: unknown, fallbackKey: string): string
 /**

@@ -677,6 +677,7 @@
         "working": "正在登录…",
         "or": "或",
         "withProvider": "使用 {provider} 继续",
+        "withGoogle": "使用 Google 帐号登录",
         "forgotPassword": "忘记密码？",
         "noAccount": "还没有账户？点击这里",
         "totp": "验证码",

@@ -677,6 +677,7 @@
         "working": "Iniciando sesión…",
         "or": "o",
         "withProvider": "Continuar con {provider}",
+        "withGoogle": "Iniciar sesión con Google",
         "forgotPassword": "¿Has olvidado tu contraseña?",
         "noAccount": "¿Aún no tienes cuenta? Haz clic aquí",
         "totp": "Código de verificación",
