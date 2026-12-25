@@ -672,9 +672,7 @@ func TestGetOrCreateUserUnderManagedMode(t *testing.T) {
 		provider.EmailFallback = true
 
 		_, err = getOrCreateUser(context.Background(), s, cl, provider, idToken, "")
-		var refusal *echo.HTTPError
-		require.ErrorAs(t, err, &refusal)
-		assert.Equal(t, http.StatusForbidden, refusal.Code)
+		assert.True(t, user.IsErrEmailNotConfirmed(err), "got %v", err)
 	})
 
 	t.Run("another provider's verified address does not get into the password account", func(t *testing.T) {

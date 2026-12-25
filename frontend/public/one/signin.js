@@ -582,6 +582,10 @@ async function completeOpenIdReturn(providerKey) {
     });
   } catch (err) {
     render();
+    if (err instanceof api.ForkError && err.code === CODE_EMAIL_NOT_CONFIRMED) {
+      showError(t('one.auth.signIn.emailNotConfirmed'));
+      return;
+    }
     showError(err instanceof api.ForkError
       ? forkErrorSentence(err, 'one.auth.signIn.providerFailed')
       : t('one.auth.signIn.providerFailed'));

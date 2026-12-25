@@ -249,6 +249,8 @@ func BraznProvision(c *echo.Context) error {
 		return joinTeam(c, payload)
 	case provisioning.OperationUsernameAvailable:
 		return usernameAvailable(c, payload)
+	case provisioning.OperationConfirmUser:
+		return confirmUser(c, payload)
 	default:
 		// An operation this build does not define is refused rather than
 		// guessed at, in exactly the way an unknown edition is on the
@@ -308,7 +310,7 @@ func provisionUserWithPassword(c *echo.Context, payload json.RawMessage) error {
 	}
 
 	u, err := models.CreateProvisionedUserWithPassword(
-		c.Request().Context(), request.Email, request.Username, request.Password)
+		c.Request().Context(), request.Email, request.Username, request.Password, request.AwaitingConfirmation)
 	if err != nil {
 		if errors.Is(err, models.ErrPasswordAccountEmailOrUsernameTaken) {
 			return refuseProvisioning(
@@ -326,6 +328,19 @@ func provisionUserWithPassword(c *echo.Context, payload json.RawMessage) error {
 	return c.JSON(http.StatusOK, &provisionedPasswordAccountReply{
 		ID: strconv.FormatInt(u.ID, 10),
 	})
+}
+
+// confirmUser is the confirm_user operation: the signup link was opened.
+func confirmUser(c *echo.Context, payload json.RawMessage) error {
+	request, err := provisioning.DecodeConfirmUser(payload)
+	if err != nil {
+		return refuseProvisioning("the confirm_user request is not one this build accepts")
+	}
+
+	if err := models.ConfirmProvisionedUser(request.UserID, request.Email); err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, &nothingToReport{})
 }
 
 // provisionPersonalInbox is the create_personal_inbox operation: one subject's

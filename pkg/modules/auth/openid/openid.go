@@ -692,9 +692,16 @@ func decideManagedFallbackMatch(matched bool, account *user.User, cl *claims, pr
 	// tokens with and without the scheme.
 	googleVerifiedAddress := strings.TrimPrefix(idToken.Issuer, "https://") == "accounts.google.com" &&
 		provider.EmailFallback && bool(cl.EmailVerified) && cl.Email != ""
-	if matched && config.BraznManagedMode.GetBool() &&
-		(!googleVerifiedAddress || account.Status == user.StatusEmailConfirmationRequired) {
+	if !matched || !config.BraznManagedMode.GetBool() {
+		return nil
+	}
+	if !googleVerifiedAddress {
 		return errManagedUsePassword()
+	}
+	// Answered as the password answers it, so the sign-in page can say what to
+	// do: open the link in the mail.
+	if account.Status == user.StatusEmailConfirmationRequired {
+		return user.ErrEmailNotConfirmed{UserID: account.ID}
 	}
 	return nil
 }
