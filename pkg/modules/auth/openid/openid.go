@@ -750,6 +750,12 @@ func redeemManagedSignUp(ctx context.Context, signupToken string, userID int64, 
 	return nil
 }
 
+// takesProviderAddress answers whether the provider's address replaces the
+// account's. Under managed mode only an address the provider has verified does.
+func takesProviderAddress(cl *claims, u *user.User) bool {
+	return cl.Email != u.Email && (bool(cl.EmailVerified) || !config.BraznManagedMode.GetBool())
+}
+
 func getOrCreateUser(ctx context.Context, s *xorm.Session, cl *claims, provider *Provider, idToken *oidc.IDToken, signupToken string) (u *user.User, err error) {
 
 	// set defaults
@@ -849,9 +855,8 @@ func getOrCreateUser(ctx context.Context, s *xorm.Session, cl *claims, provider 
 		}
 	} else if alreadyCreatedFromIssuer {
 
-		// try updating user.Name and/or user.Email if necessary. Under managed
-		// mode only an address the provider has verified replaces the account's.
-		if cl.Email != u.Email && (bool(cl.EmailVerified) || !config.BraznManagedMode.GetBool()) {
+		// try updating user.Name and/or user.Email if necessary
+		if takesProviderAddress(cl, u) {
 			u.Email = cl.Email
 		}
 		if cl.Name != u.Name {
